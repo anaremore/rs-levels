@@ -127,11 +127,10 @@ compactText(sourceText) =>
     compact
 
 zoneKindFromName(name) =>
-    upperName = str.upper(name)
     compactName = compactText(name)
-    if str.contains(compactName, "BRZT") or str.contains(compactName, "BRZB") or str.contains(compactName, "BEARZONE") or str.contains(compactName, "BEAZONE") or str.contains(upperName, "BEAR ZONE") or str.contains(upperName, "BEA ZONE")
+    if str.contains(compactName, "BRZT") or str.contains(compactName, "BRZB") or str.contains(compactName, "BEARZONE") or str.contains(compactName, "BEAZONE")
         "zone-bear"
-    else if str.contains(compactName, "BZT") or str.contains(compactName, "BZB") or str.contains(compactName, "BULLZONE") or str.contains(upperName, "BULL ZONE")
+    else if str.contains(compactName, "BZT") or str.contains(compactName, "BZB") or str.contains(compactName, "BULLZONE")
         "zone-bull"
     else
         ""
@@ -153,11 +152,11 @@ levelKind(name, kind) =>
     sideKind = zoneSideKind(name, kind)
     if normalizedKind == "stat"
         "stat"
-    else if str.contains(upperName, "CAT") or str.contains(compactName, "CAT")
+    else if str.contains(compactName, "CAT")
         "cat"
-    else if str.contains(upperName, "YELLOW LINE") or str.contains(compactName, "YELLOWLINE") or str.startswith(upperName, "YL")
+    else if str.contains(compactName, "YELLOWLINE") or str.startswith(upperName, "YL")
         "yellow-line"
-    else if str.contains(upperName, "RED LINE") or str.contains(compactName, "REDLINE") or str.startswith(upperName, "RL")
+    else if str.contains(compactName, "REDLINE") or str.startswith(upperName, "RL")
         "red-line"
     else if sideKind != ""
         sideKind
@@ -215,7 +214,7 @@ zoneBoundaryLabel(kind, side) =>
     else if normalizedKind == "zone-bear"
         side == -1 ? "" : "Bear Zone"
     else
-        "Zone"
+        ""
 
 halfGapLevel(name) =>
     upperName = str.upper(name)
@@ -227,7 +226,7 @@ lineStyle() =>
         "Dotted" => line.style_dotted
         => line.style_solid
 
-lineStyleForLevel(name, kind) =>
+lineStyleForLevel(name) =>
     halfGapLevel(name) ? line.style_dashed : lineStyle()
 
 labelSize() =>
@@ -305,9 +304,6 @@ displayLabelNameForSide(name, kind, zoneSide) =>
         compactUpper = str.upper(compactCleaned)
         compactCleaned == "" or compactUpper == "LINE" or compactUpper == "RAY" ? "Level" : cleaned
 
-displayLabelName(name, kind) =>
-    displayLabelNameForSide(name, kind, zoneBoundarySide(name))
-
 chartPayloadSymbol() =>
     if chartFamilyInput != "Auto"
         chartFamilyInput
@@ -336,22 +332,8 @@ payloadSymbolLevelText(payloadText, symbolText) =>
                 levelText := array.get(parts, sectionIndex + 2)
     levelText
 
-bestPayloadLevelText(payloadText, chartSymbol) =>
-    directLevelText = payloadSymbolLevelText(payloadText, chartSymbol)
-    esLevelText = payloadSymbolLevelText(payloadText, "ES")
-    nqLevelText = payloadSymbolLevelText(payloadText, "NQ")
-    levelText = ""
-    if directLevelText != ""
-        levelText := directLevelText
-    else if chartSymbol == "ES"
-        levelText := esLevelText
-    else if chartSymbol == "NQ"
-        levelText := nqLevelText
-    levelText
-
 levelTextForChart(payloadText) =>
-    chartSymbol = chartPayloadSymbol()
-    bestPayloadLevelText(payloadText, chartSymbol)
+    payloadSymbolLevelText(payloadText, chartPayloadSymbol())
 
 statValue(levelText, metricName) =>
     value = ""
@@ -374,13 +356,9 @@ statValue(levelText, metricName) =>
                         value := array.get(fields, 1)
     value
 
-appendStatText(existingText, label, value) =>
-    value == "" ? existingText : existingText == "" ? label + " " + value : existingText + "  " + label + " " + value
-
 statsPanelBody(levelText) =>
-    lineText = ""
-    lineText := appendStatText(lineText, "RI", statValue(levelText, "RI"))
-    lineText
+    riValue = statValue(levelText, "RI")
+    riValue == "" ? "" : "RI " + riValue
 
 drawStatsPanel(levelText) =>
     mapText = statValue(levelText, "MAP")
@@ -397,33 +375,22 @@ drawStatsPanel(levelText) =>
         table.cell(rsStatsTable, 0, 1, "", bgcolor = color.new(color.black, 100))
         table.cell(rsStatsTable, 0, 2, "", bgcolor = color.new(color.black, 100), height = statsPanelSpacerHeight())
 
-labelAlreadyDrawn(labelKey) =>
-    seen = false
-    if array.size(rsLabelKeys) > 0
-        for i = 0 to array.size(rsLabelKeys) - 1
-            if array.get(rsLabelKeys, i) == labelKey
-                seen := true
-    seen
-
 drawLevel(name, priceText, kind, zoneSide) =>
     price = str.tonumber(priceText)
     effectiveKind = levelKind(name, kind)
-    drawn = false
     if not na(price) and kindEnabled(effectiveKind)
         levelColor = kindColor(effectiveKind)
         labelX = bar_index + labelBarsOffset
-        newLine = line.new(bar_index - 1, price, bar_index, price, extend = extend.left, color = levelColor, width = lineWidth, style = lineStyleForLevel(name, effectiveKind))
+        newLine = line.new(bar_index - 1, price, bar_index, price, extend = extend.left, color = levelColor, width = lineWidth, style = lineStyleForLevel(name))
         array.push(rsLines, newLine)
         if showLabels and array.size(rsLabels) < 499
             labelName = displayLabelNameForSide(name, effectiveKind, zoneSide)
             labelText = labelName + " · " + str.tostring(price, format.mintick)
             labelKey = cleanKind(effectiveKind) + "|" + labelName + "|" + str.tostring(price, format.mintick)
-            if labelName != "" and not labelAlreadyDrawn(labelKey)
+            if labelName != "" and not array.includes(rsLabelKeys, labelKey)
                 newLabel = label.new(labelX, price, labelText, style = label.style_label_left, textcolor = levelColor, color = color.new(color.black, 100), size = labelSize(), textalign = text.align_left)
                 array.push(rsLabels, newLabel)
                 array.push(rsLabelKeys, labelKey)
-        drawn := true
-    drawn
 
 drawZoneFill(topPrice, bottomPrice, kind) =>
     if showZoneFills and zoneKind(kind) and kindEnabled(kind) and not na(topPrice) and not na(bottomPrice) and array.size(rsBoxes) < 500
@@ -470,28 +437,23 @@ drawZoneFills(levelText, maxCount) =>
                             bearBottom := na
 
 drawLevelText(levelText, maxCount) =>
-    drawnCount = 0
-    totalCount = 0
     if levelText != ""
         items = str.split(levelText, ";")
-        totalCount := array.size(items)
-        count = math.min(totalCount, maxCount)
+        count = math.min(array.size(items), maxCount)
         drawZoneFills(levelText, maxCount)
         for i = 0 to count - 1
             fields = str.split(array.get(items, i), ",")
             if array.size(fields) >= 3
                 name = array.get(fields, 0)
                 zoneSide = zoneBoundarySide(name)
-                if drawLevel(name, array.get(fields, 1), array.get(fields, 2), zoneSide)
-                    drawnCount := drawnCount + 1
-    [drawnCount, totalCount]
+                drawLevel(name, array.get(fields, 1), array.get(fields, 2), zoneSide)
 
 if barstate.islast
     clearDrawings()
     levelText = levelTextForChart(payload)
     drawStatsPanel(levelText)
     if levelText != ""
-        [drawnCount, totalCount] = drawLevelText(levelText, maxLevelsInput)
+        drawLevelText(levelText, maxLevelsInput)
 
 var string varisChartSymbol = chartPayloadSymbol()
 var float varisPayloadRi = str.tonumber(statValue(levelTextForChart(payload), "RI"))
