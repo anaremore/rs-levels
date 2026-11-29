@@ -15,6 +15,8 @@ Some users may want to run Rocket Scooter capture on one machine and display lev
 
 That should be supported deliberately, not accidentally.
 
+To run the service on a hosted container instead of your own machine, reachable only from your tailnet, see [Hosted service over Tailscale](hosted-tailscale.md).
+
 Recommended configuration model:
 
 ```text

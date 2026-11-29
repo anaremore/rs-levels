@@ -18,7 +18,7 @@ This is the canonical documentation map. The README is the public front door; th
 | Area | Docs |
 | --- | --- |
 | Browser extension | [Chrome Web Store listing](https://chromewebstore.google.com/detail/rs-levels-capture/jgfonimhhihgemjnejboonidkgplkiko), [browser extension](browser-extension.md), [install](install.md) |
-| Local levels server | [API](api.md), [OpenAPI spec](openapi.yaml), [networking and Tailscale](networking.md) |
+| Local levels server | [API](api.md), [OpenAPI spec](openapi.yaml), [networking and Tailscale](networking.md), [hosted service over Tailscale](hosted-tailscale.md) |
 | Platform plugins, indicators, and studies | [Published TradingView indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/), [Platform plugins](platform-plugins.md), [Thinkorswim study](../plugins/thinkorswim/README.md), [TradingView reference](tradingview.md), [display plugin contract](plugin-contract.md) |
 | Rocket Scooter page userscripts | [Userscripts](../apps/userscripts/README.md) |
 

@@ -1,0 +1,9 @@
+*
+!package.json
+!apps/local-service/src/**
+!apps/local-service/package.json
+!packages/**
+!docs/openapi.yaml
+!plugins/manifest.json
+!deploy/clank/**
+packages/**/test/**

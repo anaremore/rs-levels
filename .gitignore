@@ -22,6 +22,7 @@ logs/
 archives/
 
 # Captures and private diagnostics
+.tmp/
 captures/
 snapshots/
 screenshots/
