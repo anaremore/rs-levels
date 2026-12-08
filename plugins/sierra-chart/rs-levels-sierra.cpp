@@ -12,7 +12,7 @@ SCDLLName("RS Levels Display")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "sierra-feed-2026-06-22.1";
+constexpr const char* RS_SIERRA_BUILD = "sierra-feed-2026-12-08.1";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -801,6 +801,7 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         sc.UpdateAlways = 1;
         sc.GraphRegion = 0;
         sc.GraphDrawType = GDT_CUSTOM;
+        sc.DisplayStudyInputValues = 0;
         sc.DrawZeros = 0;
 
         ServiceUrl.Name = "Service URL";
