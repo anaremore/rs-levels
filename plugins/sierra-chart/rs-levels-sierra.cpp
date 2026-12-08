@@ -13,7 +13,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.1";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.2";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -1272,7 +1272,11 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         LowerLevel3.LineWidth = 1;
 
         for (int i = SG_VWAP; i < SG_TOTAL_COUNT; ++i)
+        {
             sc.Subgraph[i].DrawZeros = 0;
+            sc.Subgraph[i].DisplayNameValueInDataLine = 0;
+            sc.Subgraph[i].DisplayNameValueInWindowsFlags = 0;
+        }
 
         return;
     }
