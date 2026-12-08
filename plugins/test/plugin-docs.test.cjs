@@ -7,7 +7,6 @@ const platforms = ['sierra-chart', 'ninjatrader', 'quantower', 'bookmap', 'think
 const pluginIds = [
   'thinkorswim',
   'sierra-chart',
-  'sierra-chart-varis-zones',
   'ninjatrader',
   'ninjatrader-varis-zones',
   'quantower',
@@ -105,8 +104,15 @@ assert.match(thinkorswimSource, /Copy Thinkorswim study/);
 assertNoPlatformApiTerms(thinkorswimSource);
 
 const sierraSource = readFileSync(join(root, 'sierra-chart', 'rs-levels-sierra.cpp'), 'utf8');
-assert.match(sierraSource, /SCSFExport scsf_RSLevelsDisplay/);
+assert.ok(!existsSync(join(root, 'sierra-chart', 'varis-zones-sierra.cpp')), 'varis-zones-sierra.cpp should be merged into rs-levels-sierra.cpp');
+assert.match(sierraSource, /SCDLLName\("RS Levels"\)/);
+assert.match(sierraSource, /SCSFExport scsf_RSLevels/);
+assert.match(sierraSource, /sc\.GraphName = "RS Levels"/);
+assert.match(sierraSource, /sc\.DisplayStudyInputValues = 0/);
+assert.match(sierraSource, /RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08\.1"/);
+assert.match(sierraSource, /IAmTheLiquidity2/);
 assert.match(sierraSource, /\/sierra\/%s/);
+assert.doesNotMatch(sierraSource, /\/stats\/%s/);
 assert.match(sierraSource, /STATE/);
 assert.match(sierraSource, /FindFeedSourceState/);
 assert.doesNotMatch(sierraSource, /ParseLevelsJson/);
@@ -141,47 +147,42 @@ assert.match(sierraSource, /OpenCloseDedupeKey/);
 assert.match(sierraSource, /ContainsText\(openCloseKeys, openCloseKey\)/);
 assert.match(sierraSource, /zone-bull/);
 assert.match(sierraSource, /zone-bear/);
+assert.match(sierraSource, /ResolveStudySymbol/);
+assert.match(sierraSource, /ResolveChartSymbol/);
+assert.match(sierraSource, /IsKnownFamilyOverride/);
+assert.match(sierraSource, /sc\.Symbol\.GetChars/);
+assert.match(sierraSource, /Symbol override \(Auto, ES, MES, NQ, MNQ\)/);
+assert.match(sierraSource, /Follow chart symbol/);
+assert.match(sierraSource, /FollowChartSymbol\.SetYesNo\(1\)/);
+assert.match(sierraSource, /Symbol\.SetString\("Auto"\)/);
+assert.match(sierraSource, /lastResolvedSymbol/);
+assert.match(sierraSource, /migratedFollowChartSymbol/);
+assert.match(sierraSource, /Show VARIS Zones/);
+assert.match(sierraSource, /ShowVarisZones\.SetYesNo\(1\)/);
+assert.match(sierraSource, /ShowLevel3Bands\.SetYesNo\(0\)/);
+assert.match(sierraSource, /DRAWSTYLE_TRANSPARENT_FILL_TOP/);
+assert.match(sierraSource, /DRAWSTYLE_TRANSPARENT_FILL_BOTTOM/);
+assert.match(sierraSource, /SetChartStudyTransparencyLevel/);
+assert.match(sierraSource, /FindRiskInterval/);
+assert.match(sierraSource, /CompactUpper/);
+assert.match(sierraSource, /FirstPositiveNumber/);
+assert.match(sierraSource, /STATRI/);
+assert.match(sierraSource, /stats=%s/);
+assert.match(sierraSource, /SplitLines/);
+assert.match(sierraSource, /API RI/);
+assert.match(sierraSource, /API RI missing/);
+assert.match(sierraSource, /manual RI/);
+assert.match(sierraSource, /Upper Level 1/);
+assert.match(sierraSource, /Lower Level 2/);
+assert.match(sierraSource, /cumulativeTpv/);
+assert.match(sierraSource, /sc\.Volume\[i\]/);
+assert.match(sierraSource, /Session reset hour ET/);
+assert.match(sierraSource, /lastFeedDebug/);
+assert.match(sierraSource, /parsedRi=%.2f/);
 assertDynamicHpNames(sierraSource);
 assert.doesNotMatch(sierraSource, /std::(?:min|max)\s*\(/, 'Sierra headers define min/max macros, so avoid std::min/std::max call syntax');
 assertManualKinds(sierraSource);
 assertNoPlatformApiTerms(sierraSource);
-
-const sierraVarisSource = readFileSync(join(root, 'sierra-chart', 'varis-zones-sierra.cpp'), 'utf8');
-assert.match(sierraVarisSource, /SCSFExport scsf_VARISZones/);
-assert.match(sierraVarisSource, /IAmTheLiquidity2/);
-assert.match(sierraVarisSource, /\/sierra\/%s/);
-assert.doesNotMatch(sierraVarisSource, /\/stats\/%s/);
-assert.match(sierraVarisSource, /ResolveStudySymbol/);
-assert.match(sierraVarisSource, /ResolveChartSymbol/);
-assert.match(sierraVarisSource, /IsKnownFamilyOverride/);
-assert.match(sierraVarisSource, /sc\.Symbol\.GetChars/);
-assert.match(sierraVarisSource, /Symbol override \(Auto, ES, MES, NQ, MNQ\)/);
-assert.match(sierraVarisSource, /Follow chart symbol/);
-assert.match(sierraVarisSource, /FollowChartSymbol\.SetYesNo\(1\)/);
-assert.match(sierraVarisSource, /Symbol\.SetString\("Auto"\)/);
-assert.match(sierraVarisSource, /lastResolvedSymbol/);
-assert.match(sierraVarisSource, /migratedFollowChartSymbol/);
-assert.match(sierraVarisSource, /FindRiskInterval/);
-assert.match(sierraVarisSource, /CompactUpper/);
-assert.match(sierraVarisSource, /FirstPositiveNumber/);
-assert.match(sierraVarisSource, /STATRI/);
-assert.match(sierraVarisSource, /stats=%s/);
-assert.match(sierraVarisSource, /SplitLines/);
-assert.match(sierraVarisSource, /ResponseShape/);
-assert.match(sierraVarisSource, /API RI/);
-assert.match(sierraVarisSource, /API RI missing/);
-assert.match(sierraVarisSource, /manual RI/);
-assert.match(sierraVarisSource, /Upper Level 1/);
-assert.match(sierraVarisSource, /Lower Level 2/);
-assert.match(sierraVarisSource, /cumulativeTpv/);
-assert.match(sierraVarisSource, /sc\.Volume\[i\]/);
-assert.match(sierraVarisSource, /Session reset hour ET/);
-assert.match(sierraVarisSource, /VARIS_BUILD/);
-assert.match(sierraVarisSource, /Show debug status/);
-assert.match(sierraVarisSource, /ShowDebugStatus\.SetYesNo\(0\)/);
-assert.match(sierraVarisSource, /lastFeedDebug/);
-assert.match(sierraVarisSource, /parsedRi=%.2f/);
-assertNoPlatformApiTerms(sierraVarisSource);
 
 const ninjaSource = readFileSync(join(root, 'ninjatrader', 'RSLevelsDisplay.cs'), 'utf8');
 assert.match(ninjaSource, /class RSLevelsDisplay : Indicator/);
