@@ -109,7 +109,7 @@ assert.match(sierraSource, /SCDLLName\("RS Levels"\)/);
 assert.match(sierraSource, /SCSFExport scsf_RSLevels/);
 assert.match(sierraSource, /sc\.GraphName = "RS Levels"/);
 assert.match(sierraSource, /sc\.DisplayStudyInputValues = 0/);
-assert.match(sierraSource, /RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08\.1"/);
+assert.match(sierraSource, /RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.2"/);
 assert.match(sierraSource, /IAmTheLiquidity2/);
 assert.match(sierraSource, /\/sierra\/%s/);
 assert.doesNotMatch(sierraSource, /\/stats\/%s/);
