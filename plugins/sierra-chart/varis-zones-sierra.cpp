@@ -12,7 +12,7 @@ SCDLLName("VARIS Zones")
 
 namespace
 {
-constexpr const char* VARIS_BUILD = "varis-sierra-2026-06-22.12";
+constexpr const char* VARIS_BUILD = "varis-sierra-2026-12-08.1";
 constexpr int REQUEST_NONE = 0;
 constexpr int REQUEST_FEED = 1;
 constexpr int STATUS_LINE = 736000;
@@ -396,6 +396,7 @@ SCSFExport scsf_VARISZones(SCStudyInterfaceRef sc)
         sc.UpdateAlways = 1;
         sc.GraphRegion = 0;
         sc.GraphDrawType = GDT_CUSTOM;
+        sc.DisplayStudyInputValues = 0;
         sc.DrawZeros = 0;
 
         ServiceUrl.Name = "Service URL";
