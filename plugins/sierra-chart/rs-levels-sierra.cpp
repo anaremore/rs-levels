@@ -4,15 +4,16 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <vector>
 
-SCDLLName("RS Levels Display")
+SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "sierra-feed-2026-12-08.1";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.2";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -23,6 +24,21 @@ constexpr int RS_DEBUG_LINE = 735000;
 constexpr int RS_REQUEST_NONE = 0;
 constexpr int RS_REQUEST_FEED = 1;
 constexpr int RS_HTTP_TIMEOUT_SEC = 10;
+
+// Subgraph indices: translucent fill pairs come first so VWAP and band lines
+// draw cleanly on top of the shaded regions.
+constexpr int SG_UPPER_FILL_TOP = 0;
+constexpr int SG_UPPER_FILL_BOTTOM = 1;
+constexpr int SG_LOWER_FILL_TOP = 2;
+constexpr int SG_LOWER_FILL_BOTTOM = 3;
+constexpr int SG_VWAP = 4;
+constexpr int SG_UPPER_L1 = 5;
+constexpr int SG_LOWER_L1 = 6;
+constexpr int SG_UPPER_L2 = 7;
+constexpr int SG_LOWER_L2 = 8;
+constexpr int SG_UPPER_L3 = 9;
+constexpr int SG_LOWER_L3 = 10;
+constexpr int SG_TOTAL_COUNT = 11;
 
 struct RsLevel
 {
@@ -98,6 +114,11 @@ int AtLeast(int minimum, int value)
     return value < minimum ? minimum : value;
 }
 
+double PositiveOr(double value, double fallback)
+{
+    return value > 0.0 ? value : fallback;
+}
+
 double HigherPrice(double first, double second)
 {
     return first > second ? first : second;
@@ -115,6 +136,41 @@ int ClampPercent(int value, int minimum, int maximum)
     if (value > maximum)
         return maximum;
     return value;
+}
+
+bool EqualsIgnoreCase(const char* first, const char* second)
+{
+    if (first == nullptr || second == nullptr)
+        return false;
+
+    while (*first && *second)
+    {
+        if (std::toupper(static_cast<unsigned char>(*first)) != std::toupper(static_cast<unsigned char>(*second)))
+            return false;
+        ++first;
+        ++second;
+    }
+    return *first == 0 && *second == 0;
+}
+
+bool ContainsIgnoreCase(const char* text, const char* needle)
+{
+    if (text == nullptr || needle == nullptr || *needle == 0)
+        return false;
+
+    const size_t needleLength = std::strlen(needle);
+    for (const char* position = text; *position; ++position)
+    {
+        size_t index = 0;
+        while (index < needleLength && position[index] &&
+               std::toupper(static_cast<unsigned char>(position[index])) == std::toupper(static_cast<unsigned char>(needle[index])))
+        {
+            ++index;
+        }
+        if (index == needleLength)
+            return true;
+    }
+    return false;
 }
 
 std::string ResponseShape(const SCString& body)
@@ -137,17 +193,45 @@ std::string ResponseShape(const SCString& body)
     return "blank";
 }
 
-int CountNonBlankRows(const SCString& body)
+std::vector<std::string> SplitRow(const std::string& row)
 {
-    int count = 0;
-    std::stringstream stream(body.GetChars());
+    std::vector<std::string> fields;
+    std::stringstream stream(row);
+    std::string field;
+    while (std::getline(stream, field, ','))
+        fields.push_back(Trim(field));
+    return fields;
+}
+
+std::vector<std::string> SplitLines(const SCString& body)
+{
+    std::vector<std::string> rows;
     std::string row;
-    while (std::getline(stream, row))
+    const char* text = body.GetChars();
+    if (text == nullptr)
+        return rows;
+
+    for (const char* ch = text; *ch; ++ch)
     {
-        if (!Trim(row).empty())
-            ++count;
+        if (*ch == '\r' || *ch == '\n')
+        {
+            const std::string trimmed = Trim(row);
+            if (!trimmed.empty())
+                rows.push_back(trimmed);
+            row.clear();
+            if (*ch == '\r' && ch[1] == '\n')
+                ++ch;
+        }
+        else
+        {
+            row.push_back(*ch);
+        }
     }
-    return count;
+
+    const std::string trimmed = Trim(row);
+    if (!trimmed.empty())
+        rows.push_back(trimmed);
+    return rows;
 }
 
 std::string Upper(std::string value)
@@ -168,6 +252,152 @@ std::string CompactUpper(const std::string& value)
             result.push_back(static_cast<char>(std::toupper(unsignedCh)));
     }
     return result;
+}
+
+bool ResolveChartSymbol(SCStudyInterfaceRef sc, SCString& out)
+{
+    const char* chartSymbol = sc.Symbol.GetChars();
+    if (ContainsIgnoreCase(chartSymbol, "MNQ"))
+    {
+        out = "MNQ";
+        return true;
+    }
+    else if (ContainsIgnoreCase(chartSymbol, "MES"))
+    {
+        out = "MES";
+        return true;
+    }
+    else if (ContainsIgnoreCase(chartSymbol, "ENQ") || ContainsIgnoreCase(chartSymbol, "NQ"))
+    {
+        out = "NQ";
+        return true;
+    }
+    else if (ContainsIgnoreCase(chartSymbol, "EP") || ContainsIgnoreCase(chartSymbol, "ES"))
+    {
+        out = "ES";
+        return true;
+    }
+    return false;
+}
+
+void ResolveStudySymbol(SCStudyInterfaceRef sc, const char* inputSymbol, bool followChartSymbol, SCString& out)
+{
+    if (followChartSymbol && ResolveChartSymbol(sc, out))
+        return;
+
+    if (inputSymbol != nullptr && *inputSymbol != 0 && !EqualsIgnoreCase(inputSymbol, "AUTO"))
+    {
+        out = inputSymbol;
+        return;
+    }
+
+    if (ResolveChartSymbol(sc, out))
+        return;
+
+    out = "MES";
+}
+
+bool IsKnownFamilyOverride(const char* inputSymbol)
+{
+    if (inputSymbol == nullptr || *inputSymbol == 0)
+        return false;
+    return EqualsIgnoreCase(inputSymbol, "ES") ||
+        EqualsIgnoreCase(inputSymbol, "MES") ||
+        EqualsIgnoreCase(inputSymbol, "NQ") ||
+        EqualsIgnoreCase(inputSymbol, "MNQ");
+}
+
+double FirstPositiveNumber(const std::string& value)
+{
+    const char* text = value.c_str();
+    for (int i = 0; text[i] != 0; ++i)
+    {
+        const unsigned char ch = static_cast<unsigned char>(text[i]);
+        if (!std::isdigit(ch) && text[i] != '-' && text[i] != '+' && text[i] != '.')
+            continue;
+
+        char* end = nullptr;
+        const double parsed = std::strtod(text + i, &end);
+        if (end != text + i && parsed > 0.0)
+            return parsed;
+    }
+
+    return 0.0;
+}
+
+bool IsRiskIntervalKey(const std::string& key)
+{
+    return key == "RI" ||
+        key == "RISKINTERVAL" ||
+        key == "RISKINT" ||
+        key == "STATRI" ||
+        key == "STATRISKINTERVAL" ||
+        key == "STATRISKINT";
+}
+
+bool IsDisplayStatKey(const std::string& key)
+{
+    return key == "STATE" ||
+        key == "DD" ||
+        key == "RI" ||
+        key == "RISKINTERVAL" ||
+        key == "RISKINT" ||
+        key == "RES" ||
+        key == "MRES" ||
+        key == "WRES" ||
+        key == "MAP" ||
+        key == "MAPCODE" ||
+        key == "STATRI" ||
+        key == "STATRISKINTERVAL" ||
+        key == "STATRISKINT";
+}
+
+double FindRiskInterval(const std::vector<std::string>& rows)
+{
+    for (const std::string& row : rows)
+    {
+        const std::vector<std::string> fields = SplitRow(row);
+        if (fields.size() < 2)
+            continue;
+
+        const std::string key = CompactUpper(fields[0]);
+        if (IsRiskIntervalKey(key))
+            return FirstPositiveNumber(fields[1]);
+
+        if ((key == "STAT" || key == "STATS") && fields.size() >= 3 && IsRiskIntervalKey(CompactUpper(fields[1])))
+            return FirstPositiveNumber(fields[2]);
+    }
+
+    return 0.0;
+}
+
+std::string StatKeySummary(const std::vector<std::string>& rows)
+{
+    std::string summary;
+    for (const std::string& row : rows)
+    {
+        const std::vector<std::string> fields = SplitRow(row);
+        if (fields.empty())
+            continue;
+
+        std::string key = CompactUpper(fields[0]);
+        if ((key == "STAT" || key == "STATS") && fields.size() >= 2)
+            key += ":" + CompactUpper(fields[1]);
+
+        if (!IsDisplayStatKey(key) && key.find("STAT:RI") != 0 && key.find("STAT:RISK") != 0)
+            continue;
+
+        if (!summary.empty())
+            summary += "|";
+        summary += key;
+        if (summary.size() > 80)
+        {
+            summary += "|...";
+            break;
+        }
+    }
+
+    return summary.empty() ? "none" : summary;
 }
 
 bool IsNumberedAlias(const std::string& compact, const char* prefix)
@@ -282,12 +512,7 @@ bool ContainsText(const std::vector<std::string>& values, const std::string& val
 
 bool ParseLevelRow(const std::string& row, RsLevel& out)
 {
-    std::vector<std::string> fields;
-    std::stringstream stream(row);
-    std::string field;
-    while (std::getline(stream, field, ','))
-        fields.push_back(Trim(field));
-
+    const std::vector<std::string> fields = SplitRow(row);
     if (fields.size() < 5 || fields[0].empty())
         return false;
 
@@ -305,14 +530,14 @@ bool ParseLevelRow(const std::string& row, RsLevel& out)
     return true;
 }
 
-std::vector<RsLevel> ParseLevelsText(const SCString& body)
+std::vector<RsLevel> ParseLevelsRows(const std::vector<std::string>& rows)
 {
     std::vector<RsLevel> levels;
     std::vector<std::string> openCloseKeys;
-    std::stringstream stream(body.GetChars());
-    std::string row;
-    while (std::getline(stream, row) && static_cast<int>(levels.size()) < RS_MAX_LEVELS)
+    for (const std::string& row : rows)
     {
+        if (static_cast<int>(levels.size()) >= RS_MAX_LEVELS)
+            break;
         RsLevel level;
         if (ParseLevelRow(row, level))
         {
@@ -375,7 +600,7 @@ std::string DisplaySymbol(const char* input)
     return upper.find("NQ") != std::string::npos ? "NQ" : "ES";
 }
 
-SCString FormatStatsText(const SCString& body, const char* symbol)
+SCString FormatStatsText(const std::vector<std::string>& rows, const char* symbol)
 {
     std::string dd;
     std::string ri;
@@ -383,15 +608,9 @@ SCString FormatStatsText(const SCString& body, const char* symbol)
     std::string mres;
     std::string wres;
     std::string map;
-    std::stringstream stream(body.GetChars());
-    std::string row;
-    while (std::getline(stream, row))
+    for (const std::string& row : rows)
     {
-        std::vector<std::string> fields;
-        std::stringstream rowStream(row);
-        std::string field;
-        while (std::getline(rowStream, field, ','))
-            fields.push_back(Trim(field));
+        const std::vector<std::string> fields = SplitRow(row);
         if (fields.size() >= 2)
             AssignStat(fields[0], fields[1], dd, ri, res, mres, wres, map);
     }
@@ -413,17 +632,11 @@ SCString FormatStatsText(const SCString& body, const char* symbol)
     return text.c_str();
 }
 
-std::string FindFeedSourceState(const SCString& body)
+std::string FindFeedSourceState(const std::vector<std::string>& rows)
 {
-    std::stringstream stream(body.GetChars());
-    std::string row;
-    while (std::getline(stream, row))
+    for (const std::string& row : rows)
     {
-        std::vector<std::string> fields;
-        std::stringstream rowStream(row);
-        std::string field;
-        while (std::getline(rowStream, field, ','))
-            fields.push_back(Trim(field));
+        const std::vector<std::string> fields = SplitRow(row);
         if (fields.size() >= 2 && Upper(fields[0]) == "STATE")
             return fields[1];
     }
@@ -767,36 +980,88 @@ SCString CleanBaseUrl(const char* input)
         value.pop_back();
     return value.c_str();
 }
+
+void HideVarisSubgraphs(SCStudyInterfaceRef sc)
+{
+    for (int i = 0; i < SG_TOTAL_COUNT; ++i)
+        sc.Subgraph[i].DrawStyle = DRAWSTYLE_IGNORE;
+    for (int i = 0; i < sc.ArraySize; ++i)
+    {
+        for (int s = 0; s < SG_TOTAL_COUNT; ++s)
+            sc.Subgraph[s][i] = 0.0f;
+    }
+}
 }
 
-SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
+SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
 {
+    // Connection and symbol
     SCInputRef ServiceUrl = sc.Input[0];
-    SCInputRef Symbol = sc.Input[1];
-    SCInputRef RefreshMs = sc.Input[2];
-    SCInputRef StaleSeconds = sc.Input[3];
-    SCInputRef ShowLabels = sc.Input[4];
-    SCInputRef ShowZoneFills = sc.Input[5];
-    SCInputRef ZoneFillOpacity = sc.Input[6];
-    SCInputRef LabelOffsetTicks = sc.Input[7];
-    SCInputRef LineWidth = sc.Input[8];
-    SCInputRef DdColor = sc.Input[9];
-    SCInputRef HpColor = sc.Input[10];
-    SCInputRef MhpColor = sc.Input[11];
-    SCInputRef OpenCloseColor = sc.Input[12];
-    SCInputRef ReferenceColor = sc.Input[13];
-    SCInputRef YellowLineColor = sc.Input[14];
-    SCInputRef RedLineColor = sc.Input[15];
-    SCInputRef CatColor = sc.Input[16];
-    SCInputRef BullZoneColor = sc.Input[17];
-    SCInputRef BearZoneColor = sc.Input[18];
-    SCInputRef OtherColor = sc.Input[19];
-    SCInputRef ShowDebugStatus = sc.Input[20];
+    SCInputRef FollowChartSymbol = sc.Input[1];
+    SCInputRef Symbol = sc.Input[2];
+    SCInputRef RefreshMs = sc.Input[3];
+    SCInputRef StaleSeconds = sc.Input[4];
+    SCInputRef ShowStatus = sc.Input[5];
+
+    // RS Levels display and colors
+    SCInputRef ShowLabels = sc.Input[6];
+    SCInputRef ShowZoneFills = sc.Input[7];
+    SCInputRef ZoneFillOpacity = sc.Input[8];
+    SCInputRef LabelOffsetTicks = sc.Input[9];
+    SCInputRef LineWidth = sc.Input[10];
+    SCInputRef DdColor = sc.Input[11];
+    SCInputRef HpColor = sc.Input[12];
+    SCInputRef MhpColor = sc.Input[13];
+    SCInputRef OpenCloseColor = sc.Input[14];
+    SCInputRef ReferenceColor = sc.Input[15];
+    SCInputRef YellowLineColor = sc.Input[16];
+    SCInputRef RedLineColor = sc.Input[17];
+    SCInputRef CatColor = sc.Input[18];
+    SCInputRef BullZoneColor = sc.Input[19];
+    SCInputRef BearZoneColor = sc.Input[20];
+    SCInputRef OtherColor = sc.Input[21];
+
+    // VARIS Zones
+    SCInputRef ShowVarisZones = sc.Input[22];
+    SCInputRef UseApiRiskInterval = sc.Input[23];
+    SCInputRef ManualRiskInterval = sc.Input[24];
+    SCInputRef ResetHourEt = sc.Input[25];
+    SCInputRef ShowVwap = sc.Input[26];
+    SCInputRef VwapColor = sc.Input[27];
+    SCInputRef VwapWidth = sc.Input[28];
+    SCInputRef ShowLevel1Bands = sc.Input[29];
+    SCInputRef Level1Multiplier = sc.Input[30];
+    SCInputRef Level1BandColor = sc.Input[31];
+    SCInputRef ShowLevel2Bands = sc.Input[32];
+    SCInputRef Level2Multiplier = sc.Input[33];
+    SCInputRef Level2BandColor = sc.Input[34];
+    SCInputRef ShowLevel3Bands = sc.Input[35];
+    SCInputRef Level3Multiplier = sc.Input[36];
+    SCInputRef Level3BandColor = sc.Input[37];
+    SCInputRef BandWidth = sc.Input[38];
+    SCInputRef ShowVarisFills = sc.Input[39];
+    SCInputRef VarisFillColor = sc.Input[40];
+    SCInputRef VarisFillOpacity = sc.Input[41];
+
+    // Diagnostics
+    SCInputRef ShowDebugStatus = sc.Input[42];
+
+    SCSubgraphRef UpperFillTop = sc.Subgraph[SG_UPPER_FILL_TOP];
+    SCSubgraphRef UpperFillBottom = sc.Subgraph[SG_UPPER_FILL_BOTTOM];
+    SCSubgraphRef LowerFillTop = sc.Subgraph[SG_LOWER_FILL_TOP];
+    SCSubgraphRef LowerFillBottom = sc.Subgraph[SG_LOWER_FILL_BOTTOM];
+    SCSubgraphRef Vwap = sc.Subgraph[SG_VWAP];
+    SCSubgraphRef UpperLevel1 = sc.Subgraph[SG_UPPER_L1];
+    SCSubgraphRef LowerLevel1 = sc.Subgraph[SG_LOWER_L1];
+    SCSubgraphRef UpperLevel2 = sc.Subgraph[SG_UPPER_L2];
+    SCSubgraphRef LowerLevel2 = sc.Subgraph[SG_LOWER_L2];
+    SCSubgraphRef UpperLevel3 = sc.Subgraph[SG_UPPER_L3];
+    SCSubgraphRef LowerLevel3 = sc.Subgraph[SG_LOWER_L3];
 
     if (sc.SetDefaults)
     {
-        sc.GraphName = "RS Levels Display";
-        sc.StudyDescription = "Display-only RS Levels overlay from the local API.";
+        sc.GraphName = "RS Levels";
+        sc.StudyDescription = "Display-only RS Levels overlay and VARIS Zones from the local API. VARIS concept credited to IAmTheLiquidity2.";
         sc.AutoLoop = 0;
         sc.UpdateAlways = 1;
         sc.GraphRegion = 0;
@@ -807,8 +1072,11 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         ServiceUrl.Name = "Service URL";
         ServiceUrl.SetString("http://127.0.0.1:8765");
 
-        Symbol.Name = "Symbol";
-        Symbol.SetString("MES");
+        FollowChartSymbol.Name = "Follow chart symbol";
+        FollowChartSymbol.SetYesNo(1);
+
+        Symbol.Name = "Symbol override (Auto, ES, MES, NQ, MNQ)";
+        Symbol.SetString("Auto");
 
         RefreshMs.Name = "Refresh interval milliseconds";
         RefreshMs.SetInt(1000);
@@ -817,6 +1085,9 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         StaleSeconds.Name = "Local stale seconds";
         StaleSeconds.SetInt(82800);
         StaleSeconds.SetIntLimits(1, 86400);
+
+        ShowStatus.Name = "Show status";
+        ShowStatus.SetYesNo(1);
 
         ShowLabels.Name = "Show labels";
         ShowLabels.SetYesNo(1);
@@ -869,21 +1140,167 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         OtherColor.Name = "Other level color";
         OtherColor.SetColor(RGB(158, 158, 158));
 
+        ShowVarisZones.Name = "Show VARIS Zones";
+        ShowVarisZones.SetYesNo(1);
+
+        UseApiRiskInterval.Name = "VARIS: Use captured RI when available";
+        UseApiRiskInterval.SetYesNo(1);
+
+        ManualRiskInterval.Name = "VARIS: Manual Risk Interval points";
+        ManualRiskInterval.SetFloat(25.0f);
+        ManualRiskInterval.SetFloatLimits(0.001f, 10000.0f);
+
+        ResetHourEt.Name = "VARIS: Session reset hour ET";
+        ResetHourEt.SetInt(18);
+        ResetHourEt.SetIntLimits(0, 23);
+
+        ShowVwap.Name = "VARIS: Show VWAP";
+        ShowVwap.SetYesNo(1);
+
+        VwapColor.Name = "VARIS: VWAP color";
+        VwapColor.SetColor(RGB(255, 0, 0));
+
+        VwapWidth.Name = "VARIS: VWAP line width";
+        VwapWidth.SetInt(1);
+        VwapWidth.SetIntLimits(1, 5);
+
+        ShowLevel1Bands.Name = "VARIS: Show Level 1 RI bands";
+        ShowLevel1Bands.SetYesNo(1);
+
+        Level1Multiplier.Name = "VARIS: Level 1 RI multiplier";
+        Level1Multiplier.SetFloat(0.5f);
+        Level1Multiplier.SetFloatLimits(0.001f, 10000.0f);
+
+        Level1BandColor.Name = "VARIS: Level 1 RI band color";
+        Level1BandColor.SetColor(RGB(220, 220, 220));
+
+        ShowLevel2Bands.Name = "VARIS: Show Level 2 RI bands";
+        ShowLevel2Bands.SetYesNo(1);
+
+        Level2Multiplier.Name = "VARIS: Level 2 RI multiplier";
+        Level2Multiplier.SetFloat(1.0f);
+        Level2Multiplier.SetFloatLimits(0.001f, 10000.0f);
+
+        Level2BandColor.Name = "VARIS: Level 2 RI band color";
+        Level2BandColor.SetColor(RGB(200, 200, 200));
+
+        ShowLevel3Bands.Name = "VARIS: Show Level 3 RI bands";
+        ShowLevel3Bands.SetYesNo(0);
+
+        Level3Multiplier.Name = "VARIS: Level 3 RI multiplier";
+        Level3Multiplier.SetFloat(2.0f);
+        Level3Multiplier.SetFloatLimits(0.001f, 10000.0f);
+
+        Level3BandColor.Name = "VARIS: Level 3 RI band color";
+        Level3BandColor.SetColor(RGB(120, 120, 120));
+
+        BandWidth.Name = "VARIS: Band line width";
+        BandWidth.SetInt(1);
+        BandWidth.SetIntLimits(1, 5);
+
+        ShowVarisFills.Name = "VARIS: Show band fills (0.5 to 1 RI)";
+        ShowVarisFills.SetYesNo(1);
+
+        VarisFillColor.Name = "VARIS: Band fill color";
+        VarisFillColor.SetColor(RGB(180, 180, 180));
+
+        VarisFillOpacity.Name = "VARIS: Band fill opacity percent";
+        VarisFillOpacity.SetInt(18);
+        VarisFillOpacity.SetIntLimits(0, 80);
+
         ShowDebugStatus.Name = "Show debug status";
         ShowDebugStatus.SetYesNo(0);
+
+        // Fill-pair subgraphs must be named so Sierra Chart plots them.
+        UpperFillTop.Name = "VARIS Upper Fill Top";
+        UpperFillTop.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_TOP;
+        UpperFillTop.PrimaryColor = RGB(180, 180, 180);
+
+        UpperFillBottom.Name = "VARIS Upper Fill Bottom";
+        UpperFillBottom.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_BOTTOM;
+        UpperFillBottom.PrimaryColor = RGB(180, 180, 180);
+
+        LowerFillTop.Name = "VARIS Lower Fill Top";
+        LowerFillTop.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_TOP;
+        LowerFillTop.PrimaryColor = RGB(180, 180, 180);
+
+        LowerFillBottom.Name = "VARIS Lower Fill Bottom";
+        LowerFillBottom.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_BOTTOM;
+        LowerFillBottom.PrimaryColor = RGB(180, 180, 180);
+
+        for (int i = SG_UPPER_FILL_TOP; i <= SG_LOWER_FILL_BOTTOM; ++i)
+        {
+            sc.Subgraph[i].DrawZeros = 0;
+            sc.Subgraph[i].LineLabel = 0;
+            sc.Subgraph[i].DisplayNameValueInDataLine = 0;
+            sc.Subgraph[i].DisplayNameValueInWindowsFlags = 0;
+        }
+
+        Vwap.Name = "VWAP";
+        Vwap.DrawStyle = DRAWSTYLE_LINE;
+        Vwap.PrimaryColor = RGB(255, 0, 0);
+        Vwap.LineWidth = 1;
+
+        UpperLevel1.Name = "Upper Level 1 RI";
+        UpperLevel1.DrawStyle = DRAWSTYLE_LINE;
+        UpperLevel1.PrimaryColor = RGB(220, 220, 220);
+        UpperLevel1.LineWidth = 1;
+
+        LowerLevel1.Name = "Lower Level 1 RI";
+        LowerLevel1.DrawStyle = DRAWSTYLE_LINE;
+        LowerLevel1.PrimaryColor = RGB(220, 220, 220);
+        LowerLevel1.LineWidth = 1;
+
+        UpperLevel2.Name = "Upper Level 2 RI";
+        UpperLevel2.DrawStyle = DRAWSTYLE_LINE;
+        UpperLevel2.PrimaryColor = RGB(200, 200, 200);
+        UpperLevel2.LineWidth = 1;
+
+        LowerLevel2.Name = "Lower Level 2 RI";
+        LowerLevel2.DrawStyle = DRAWSTYLE_LINE;
+        LowerLevel2.PrimaryColor = RGB(200, 200, 200);
+        LowerLevel2.LineWidth = 1;
+
+        UpperLevel3.Name = "Upper Level 3 RI";
+        UpperLevel3.DrawStyle = DRAWSTYLE_IGNORE;
+        UpperLevel3.PrimaryColor = RGB(120, 120, 120);
+        UpperLevel3.LineWidth = 1;
+
+        LowerLevel3.Name = "Lower Level 3 RI";
+        LowerLevel3.DrawStyle = DRAWSTYLE_IGNORE;
+        LowerLevel3.PrimaryColor = RGB(120, 120, 120);
+        LowerLevel3.LineWidth = 1;
+
+        for (int i = SG_VWAP; i < SG_TOTAL_COUNT; ++i)
+        {
+            sc.Subgraph[i].DrawZeros = 0;
+            sc.Subgraph[i].DisplayNameValueInDataLine = 0;
+            sc.Subgraph[i].DisplayNameValueInWindowsFlags = 0;
+        }
 
         return;
     }
 
     int& requestState = sc.GetPersistentInt(1);
-    int& lastRequestSeconds = sc.GetPersistentInt(3);
-    int& lastLevelsSeconds = sc.GetPersistentInt(4);
-    int& lastLevelCount = sc.GetPersistentInt(5);
+    int& lastRequestSeconds = sc.GetPersistentInt(2);
+    int& lastFeedSeconds = sc.GetPersistentInt(3);
+    int& lastLevelCount = sc.GetPersistentInt(4);
+    int& migratedFollowChartSymbol = sc.GetPersistentInt(5);
+    double& capturedRiskInterval = sc.GetPersistentDouble(1);
     SCString& sourceState = sc.GetPersistentSCString(1);
     SCString& statsText = sc.GetPersistentSCString(2);
     SCString& lastIssue = sc.GetPersistentSCString(3);
-    SCString& lastRequestPath = sc.GetPersistentSCString(4);
-    SCString& lastFeedDebug = sc.GetPersistentSCString(5);
+    SCString& lastResolvedSymbol = sc.GetPersistentSCString(4);
+    SCString& lastRequestPath = sc.GetPersistentSCString(5);
+    SCString& lastFeedDebug = sc.GetPersistentSCString(6);
+
+    if (migratedFollowChartSymbol == 0)
+    {
+        if (IsKnownFamilyOverride(Symbol.GetString()))
+            Symbol.SetString("Auto");
+        FollowChartSymbol.SetYesNo(1);
+        migratedFollowChartSymbol = 1;
+    }
 
     const int nowSeconds = sc.CurrentSystemDateTime.GetTimeInSeconds();
     const int refreshSeconds = AtLeast(1, RefreshMs.GetInt() / 1000);
@@ -902,6 +1319,27 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         OtherColor.GetColor()
     };
 
+    SCString requestSymbol;
+    ResolveStudySymbol(sc, Symbol.GetString(), FollowChartSymbol.GetYesNo() != 0, requestSymbol);
+
+    const char* lastResolvedText = lastResolvedSymbol.GetChars();
+    const char* requestSymbolText = requestSymbol.GetChars();
+    if (lastResolvedText == nullptr || requestSymbolText == nullptr || std::strcmp(lastResolvedText, requestSymbolText) != 0)
+    {
+        capturedRiskInterval = 0.0;
+        lastFeedSeconds = 0;
+        lastLevelCount = 0;
+        requestState = RS_REQUEST_NONE;
+        sourceState = "unknown";
+        statsText = "";
+        lastIssue = "";
+        lastRequestPath = "";
+        lastFeedDebug = "";
+        sc.HTTPResponse = "";
+        DeleteUnusedDrawings(sc, 0, 0);
+        lastResolvedSymbol = requestSymbol;
+    }
+
     if (lastRequestSeconds > 0 && nowSeconds < lastRequestSeconds)
     {
         requestState = RS_REQUEST_NONE;
@@ -913,7 +1351,7 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         const SCString baseUrl = CleanBaseUrl(ServiceUrl.GetString());
         SCString path;
         SCString url;
-        path.Format("/sierra/%s", Symbol.GetString());
+        path.Format("/sierra/%s", requestSymbol.GetChars());
         url.Format("%s%s", baseUrl.GetChars(), path.GetChars());
 
         sc.HTTPResponse = "";
@@ -932,55 +1370,236 @@ SCSFExport scsf_RSLevelsDisplay(SCStudyInterfaceRef sc)
         sc.HTTPResponse = "";
     }
 
-    if (requestState != RS_REQUEST_NONE && sc.HTTPResponse.GetLength() > 0)
+    if (requestState == RS_REQUEST_FEED && sc.HTTPResponse.GetLength() > 0)
     {
         const int responseLength = sc.HTTPResponse.GetLength();
-        const int rawRowCount = CountNonBlankRows(sc.HTTPResponse);
+        const std::vector<std::string> rows = SplitLines(sc.HTTPResponse);
+        const int rawRowCount = static_cast<int>(rows.size());
         const std::string shape = ResponseShape(sc.HTTPResponse);
-        if (requestState == RS_REQUEST_FEED)
-        {
-            sourceState = FindFeedSourceState(sc.HTTPResponse).c_str();
-            const std::vector<RsLevel> levels = ParseLevelsText(sc.HTTPResponse);
-            const int zoneCount = DrawZoneFills(sc, levels, ShowZoneFills.GetYesNo() != 0, ZoneFillOpacity.GetInt(), colors);
-            for (int i = 0; i < static_cast<int>(levels.size()); ++i)
-                DrawLevel(sc, levels[i], i, LineWidth.GetInt(), ShowLabels.GetYesNo() != 0, LabelOffsetTicks.GetInt(), colors);
-            DeleteUnusedDrawings(sc, static_cast<int>(levels.size()), zoneCount);
-            statsText = FormatStatsText(sc.HTTPResponse, Symbol.GetString());
-            lastLevelsSeconds = nowSeconds;
-            lastLevelCount = static_cast<int>(levels.size());
-            lastFeedDebug.Format("feed %s len=%d rows=%d parsed=%d shape=%s state=%s", lastRequestPath.GetChars(), responseLength, rawRowCount, lastLevelCount, shape.c_str(), sourceState.GetChars());
-        }
 
-        requestState = RS_REQUEST_NONE;
+        sourceState = FindFeedSourceState(rows).c_str();
+
+        const std::vector<RsLevel> levels = ParseLevelsRows(rows);
+        const int zoneCount = DrawZoneFills(sc, levels, ShowZoneFills.GetYesNo() != 0, ZoneFillOpacity.GetInt(), colors);
+        for (int i = 0; i < static_cast<int>(levels.size()); ++i)
+            DrawLevel(sc, levels[i], i, LineWidth.GetInt(), ShowLabels.GetYesNo() != 0, LabelOffsetTicks.GetInt(), colors);
+        DeleteUnusedDrawings(sc, static_cast<int>(levels.size()), zoneCount);
+        statsText = FormatStatsText(rows, requestSymbol.GetChars());
+
+        const double nextRi = FindRiskInterval(rows);
+        const bool hasRiskInterval = nextRi > 0.0;
+        const std::string statKeys = StatKeySummary(rows);
+        if (hasRiskInterval)
+            capturedRiskInterval = nextRi;
+
+        lastFeedSeconds = nowSeconds;
+        lastLevelCount = static_cast<int>(levels.size());
         lastIssue = "";
+        lastFeedDebug.Format(
+            "feed %s len=%d rows=%d parsed=%d shape=%s state=%s stats=%s ri=%d parsedRi=%.2f",
+            lastRequestPath.GetChars(),
+            responseLength,
+            rawRowCount,
+            lastLevelCount,
+            shape.c_str(),
+            sourceState.GetChars(),
+            statKeys.c_str(),
+            hasRiskInterval ? 1 : 0,
+            nextRi);
+        requestState = RS_REQUEST_NONE;
         sc.HTTPResponse = "";
     }
 
-    COLORREF statusColor = RGB(160, 160, 160);
-    SCString statusText;
-    if (lastLevelsSeconds == 0)
+    const bool varisEnabled = ShowVarisZones.GetYesNo() != 0;
+    const bool apiEnabled = UseApiRiskInterval.GetYesNo() != 0;
+    const bool hasCapturedRiskInterval = capturedRiskInterval > 0.0;
+    const double riskInterval = apiEnabled
+        ? PositiveOr(capturedRiskInterval, ManualRiskInterval.GetFloat())
+        : ManualRiskInterval.GetFloat();
+
+    if (!varisEnabled)
     {
-        if (lastIssue.GetLength())
-            statusText = lastIssue;
-        else
-            statusText = "RS Levels waiting";
-    }
-    else if (lastIssue.GetLength())
-    {
-        statusText.Format("RS Levels issue (%s, %d rows)", lastIssue.GetChars(), lastLevelCount);
-        statusColor = RGB(242, 54, 69);
-    }
-    else if (nowSeconds - lastLevelsSeconds > staleSeconds || sourceState == "stale")
-    {
-        statusText.Format("RS Levels stale (%s, %d rows)", sourceState.GetChars(), lastLevelCount);
-        statusColor = RGB(255, 152, 0);
+        HideVarisSubgraphs(sc);
     }
     else
     {
-        statusText.Format("RS Levels live (%s, %d rows)", sourceState.GetLength() ? sourceState.GetChars() : "unknown", lastLevelCount);
-        statusColor = RGB(76, 175, 80);
+        const double level1Risk = riskInterval * PositiveOr(Level1Multiplier.GetFloat(), 0.5);
+        const double level2Risk = riskInterval * PositiveOr(Level2Multiplier.GetFloat(), 1.0);
+        const double level3Risk = riskInterval * PositiveOr(Level3Multiplier.GetFloat(), 2.0);
+        const int resetHour = ResetHourEt.GetInt();
+
+        const bool showVwap = ShowVwap.GetYesNo() != 0;
+        const bool showL1 = ShowLevel1Bands.GetYesNo() != 0;
+        const bool showL2 = ShowLevel2Bands.GetYesNo() != 0;
+        const bool showL3 = ShowLevel3Bands.GetYesNo() != 0;
+        const bool fillsActive = ShowVarisFills.GetYesNo() != 0 && riskInterval > 0.0;
+
+        const COLORREF fillColor = VarisFillColor.GetColor();
+        UpperFillTop.DrawStyle = fillsActive ? DRAWSTYLE_TRANSPARENT_FILL_TOP : DRAWSTYLE_IGNORE;
+        UpperFillBottom.DrawStyle = fillsActive ? DRAWSTYLE_TRANSPARENT_FILL_BOTTOM : DRAWSTYLE_IGNORE;
+        LowerFillTop.DrawStyle = fillsActive ? DRAWSTYLE_TRANSPARENT_FILL_TOP : DRAWSTYLE_IGNORE;
+        LowerFillBottom.DrawStyle = fillsActive ? DRAWSTYLE_TRANSPARENT_FILL_BOTTOM : DRAWSTYLE_IGNORE;
+        UpperFillTop.PrimaryColor = fillColor;
+        UpperFillBottom.PrimaryColor = fillColor;
+        LowerFillTop.PrimaryColor = fillColor;
+        LowerFillBottom.PrimaryColor = fillColor;
+
+        if (fillsActive)
+        {
+            const int transparency = 100 - ClampPercent(VarisFillOpacity.GetInt(), 0, 80);
+            sc.SetChartStudyTransparencyLevel(sc.ChartNumber, sc.StudyGraphInstanceID, transparency);
+        }
+
+        Vwap.DrawStyle = showVwap ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        Vwap.PrimaryColor = VwapColor.GetColor();
+        Vwap.LineWidth = static_cast<unsigned short>(VwapWidth.GetInt());
+
+        const unsigned short bandLineWidth = static_cast<unsigned short>(BandWidth.GetInt());
+        UpperLevel1.DrawStyle = showL1 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        LowerLevel1.DrawStyle = showL1 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        UpperLevel1.PrimaryColor = Level1BandColor.GetColor();
+        LowerLevel1.PrimaryColor = Level1BandColor.GetColor();
+        UpperLevel1.LineWidth = bandLineWidth;
+        LowerLevel1.LineWidth = bandLineWidth;
+
+        UpperLevel2.DrawStyle = showL2 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        LowerLevel2.DrawStyle = showL2 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        UpperLevel2.PrimaryColor = Level2BandColor.GetColor();
+        LowerLevel2.PrimaryColor = Level2BandColor.GetColor();
+        UpperLevel2.LineWidth = bandLineWidth;
+        LowerLevel2.LineWidth = bandLineWidth;
+
+        UpperLevel3.DrawStyle = showL3 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        LowerLevel3.DrawStyle = showL3 ? DRAWSTYLE_LINE : DRAWSTYLE_IGNORE;
+        UpperLevel3.PrimaryColor = Level3BandColor.GetColor();
+        LowerLevel3.PrimaryColor = Level3BandColor.GetColor();
+        UpperLevel3.LineWidth = bandLineWidth;
+        LowerLevel3.LineWidth = bandLineWidth;
+
+        double cumulativeTpv = 0.0;
+        double cumulativeVolume = 0.0;
+        for (int i = 0; i < sc.ArraySize; ++i)
+        {
+            const SCDateTime dateTime = sc.BaseDateTimeIn[i];
+            const bool isResetMinute = dateTime.GetHour() == resetHour && dateTime.GetMinute() == 0;
+            const bool prevWasResetMinute = i > 0 &&
+                sc.BaseDateTimeIn[i - 1].GetHour() == resetHour &&
+                sc.BaseDateTimeIn[i - 1].GetMinute() == 0;
+            const bool reset = i == 0 || (isResetMinute && !prevWasResetMinute);
+            const double typical = (static_cast<double>(sc.High[i]) + static_cast<double>(sc.Low[i]) + static_cast<double>(sc.Close[i])) / 3.0;
+            const double volume = static_cast<double>(sc.Volume[i]);
+            if (reset)
+            {
+                cumulativeTpv = typical * volume;
+                cumulativeVolume = volume;
+            }
+            else
+            {
+                cumulativeTpv += typical * volume;
+                cumulativeVolume += volume;
+            }
+
+            const double value = cumulativeVolume > 0.0 ? cumulativeTpv / cumulativeVolume : 0.0;
+            if (value <= 0.0)
+            {
+                for (int s = 0; s < SG_TOTAL_COUNT; ++s)
+                    sc.Subgraph[s][i] = 0.0f;
+                continue;
+            }
+
+            const double u1 = value + level1Risk;
+            const double l1 = value - level1Risk;
+            const double u2 = value + level2Risk;
+            const double l2 = value - level2Risk;
+            const double u3 = value + level3Risk;
+            const double l3 = value - level3Risk;
+
+            Vwap[i] = showVwap ? static_cast<float>(value) : 0.0f;
+            UpperLevel1[i] = showL1 ? static_cast<float>(u1) : 0.0f;
+            LowerLevel1[i] = showL1 ? static_cast<float>(l1) : 0.0f;
+            UpperLevel2[i] = showL2 ? static_cast<float>(u2) : 0.0f;
+            LowerLevel2[i] = showL2 ? static_cast<float>(l2) : 0.0f;
+            UpperLevel3[i] = showL3 ? static_cast<float>(u3) : 0.0f;
+            LowerLevel3[i] = showL3 ? static_cast<float>(l3) : 0.0f;
+
+            // Shade only between +Level1..+Level2 and -Level1..-Level2; the inner region around VWAP stays open.
+            if (fillsActive)
+            {
+                UpperFillTop[i] = static_cast<float>(HigherPrice(u1, u2));
+                UpperFillBottom[i] = static_cast<float>(LowerPrice(u1, u2));
+                LowerFillTop[i] = static_cast<float>(HigherPrice(l1, l2));
+                LowerFillBottom[i] = static_cast<float>(LowerPrice(l1, l2));
+            }
+            else
+            {
+                UpperFillTop[i] = 0.0f;
+                UpperFillBottom[i] = 0.0f;
+                LowerFillTop[i] = 0.0f;
+                LowerFillBottom[i] = 0.0f;
+            }
+        }
     }
-    DrawStatus(sc, statusText.GetChars(), statusColor);
+
+    if (ShowStatus.GetYesNo() != 0)
+    {
+        const std::string displaySym = DisplaySymbol(requestSymbol.GetChars());
+        COLORREF statusColor = RGB(160, 160, 160);
+        SCString statusText;
+        if (lastFeedSeconds == 0)
+        {
+            if (lastIssue.GetLength())
+            {
+                statusText.Format("RS Levels issue (%s)", lastIssue.GetChars());
+                statusColor = RGB(242, 54, 69);
+            }
+            else
+            {
+                statusText.Format("RS Levels waiting (%s)", displaySym.c_str());
+            }
+        }
+        else if (lastIssue.GetLength())
+        {
+            statusText.Format("RS Levels issue (%s, %d rows)", lastIssue.GetChars(), lastLevelCount);
+            statusColor = RGB(242, 54, 69);
+        }
+        else if (nowSeconds - lastFeedSeconds > staleSeconds || sourceState == "stale")
+        {
+            if (varisEnabled)
+                statusText.Format("RS Levels stale (%s, %d rows, RI %.2f)", sourceState.GetChars(), lastLevelCount, riskInterval);
+            else
+                statusText.Format("RS Levels stale (%s, %d rows)", sourceState.GetChars(), lastLevelCount);
+            statusColor = RGB(255, 152, 0);
+        }
+        else if (varisEnabled)
+        {
+            if (apiEnabled && !hasCapturedRiskInterval)
+            {
+                statusColor = RGB(255, 152, 0);
+                statusText.Format("RS Levels live %s (%d rows, manual RI %.2f, API RI missing)", displaySym.c_str(), lastLevelCount, riskInterval);
+            }
+            else if (!apiEnabled)
+            {
+                statusColor = RGB(76, 175, 80);
+                statusText.Format("RS Levels live %s (%d rows, manual RI %.2f)", displaySym.c_str(), lastLevelCount, riskInterval);
+            }
+            else
+            {
+                statusColor = RGB(76, 175, 80);
+                statusText.Format("RS Levels live %s (%d rows, API RI %.2f)", displaySym.c_str(), lastLevelCount, riskInterval);
+            }
+        }
+        else
+        {
+            statusColor = RGB(76, 175, 80);
+            statusText.Format("RS Levels live %s (%s, %d rows)", displaySym.c_str(), sourceState.GetLength() ? sourceState.GetChars() : "unknown", lastLevelCount);
+        }
+        DrawStatus(sc, statusText.GetChars(), statusColor);
+    }
+    else
+    {
+        sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_STATUS_LINE);
+    }
+
     DrawStats(sc, statsText.GetChars());
 
     std::string debugLine;

@@ -33,14 +33,14 @@ Set **Level 1 RI multiplier**, **Level 2 RI multiplier**, and **Level 3 RI multi
 
 ## Direct Platform Studies
 
-Direct platform adapters include separate display-only VARIS sources:
+On Sierra Chart, VARIS Zones are built into the combined RS Levels study (`plugins/sierra-chart/rs-levels-sierra.cpp`) so one `/sierra/:symbol` poll feeds both the horizontal levels and VARIS `RI`. NinjaTrader, Quantower, and Bookmap include separate display-only VARIS sources:
 
-- `plugins/sierra-chart/varis-zones-sierra.cpp`
+- `plugins/sierra-chart/rs-levels-sierra.cpp` (combined `RS Levels` study with built-in VARIS Zones)
 - `plugins/ninjatrader/VARISZones.cs`
 - `plugins/quantower/VARISZonesQuantower.cs`
 - `plugins/bookmap/src/main/java/com/rslevels/bookmap/VARISZonesBookmap.java`
 
-These variants read captured `RI` from the local API and compute VWAP from local chart bars. Sierra VARIS uses `GET /sierra/:symbol`, matching the proven Sierra compatibility feed used by the RS Levels study; it reads only the `RI` stat row from that response. NinjaTrader, Quantower, and Bookmap VARIS use `GET /stats/:symbol?format=rows`; non-Sierra adapters also poll `GET /status` for source freshness. Sierra VARIS defaults to Auto symbol detection from the Sierra chart symbol. When explicit `RI` is not available but both DD bands are present, the local API can expose a display-derived RI equal to half the DD-band distance. Each direct-platform variant falls back to a manual risk interval when API RI is unavailable.
+These variants read captured `RI` from the local API and compute VWAP from local chart bars. Sierra Chart uses `GET /sierra/:symbol`, reading both the level rows and the `RI` stat row from that single response, with `Follow chart symbol` and Auto symbol detection from the Sierra chart symbol. NinjaTrader, Quantower, and Bookmap VARIS use `GET /stats/:symbol?format=rows`; non-Sierra adapters also poll `GET /status` for source freshness. When explicit `RI` is not available but both DD bands are present, the local API can expose a display-derived RI equal to half the DD-band distance. Each direct-platform variant falls back to a manual risk interval when API RI is unavailable.
 
 Bookmap's public simplified API provides one-minute bars through its bar listener, so its VARIS source publishes the VWAP and risk bands as display-only indicators rather than filled chart regions. TradingView remains payload-based because Pine has no arbitrary localhost HTTP polling; the extension can fill the visible payload setting, with manual paste as the fallback.
 
