@@ -1,0 +1,12 @@
+# Clank deployment configuration. See docs/hosted-tailscale.md.
+# Needs a persistent volume at /data (service Settings -> Persistent Volumes) so the
+# Tailscale node identity and stats history survive redeploys.
+
+service:
+    name: rs-levels
+    port: 8080
+    health_check_path: /health
+    branch: main
+env:
+    TS_HOSTNAME: rs-levels
+    # TS_AUTHKEY: set on the service as a masked variable; see docs/hosted-tailscale.md
