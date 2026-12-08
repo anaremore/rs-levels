@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.2";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.3";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -24,6 +25,8 @@ constexpr int RS_DEBUG_LINE = 735000;
 constexpr int RS_REQUEST_NONE = 0;
 constexpr int RS_REQUEST_FEED = 1;
 constexpr int RS_HTTP_TIMEOUT_SEC = 10;
+constexpr int RS_LABEL_FONT_SIZE = 9;
+constexpr double RS_LABEL_HEIGHT_PX = 14.0;
 
 // Subgraph indices: translucent fill pairs come first so VWAP and band lines
 // draw cleanly on top of the shaded regions.
@@ -795,7 +798,256 @@ std::string DisplayLabel(const RsLevel& level)
     return cleaned.empty() ? "Level" : cleaned;
 }
 
-void DrawLevel(SCStudyInterfaceRef sc, const RsLevel& level, int index, int lineWidth, bool showLabels, int labelOffsetTicks, const DisplayColors& colors)
+struct LabelCandidate
+{
+    std::string name;
+    double price = 0.0;
+    COLORREF color = RGB(158, 158, 158);
+    int priority = 0;
+    int direction = 1;
+    int sourceIndex = 0;
+};
+
+struct StackedLabel
+{
+    std::string text;
+    double price = 0.0;
+    double desiredPrice = 0.0;
+    double placedPrice = 0.0;
+    COLORREF color = RGB(158, 158, 158);
+};
+
+// Label merge priority (higher value wins color and appears first when levels share a price):
+// HP > MHP > DD > Open/Close > Red Line > Yellow Line > CAT > Reference > Other > Zones.
+int LabelPriority(const RsLevel& level)
+{
+    if (level.kind == "hp")
+        return 100;
+    if (level.kind == "mhp")
+        return 95;
+    if (level.kind == "dd-band")
+        return 90;
+    if (level.kind == "open-close")
+        return 80;
+    if (level.kind == "red-line")
+        return 70;
+    if (level.kind == "yellow-line")
+        return 65;
+    if (level.kind == "cat")
+        return 60;
+    if (level.kind == "reference")
+        return 50;
+    if (IsZone(level.kind))
+        return 10;
+    return 40;
+}
+
+std::string FormatLabelPrice(double price)
+{
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.2f", price);
+    return std::string(buffer);
+}
+
+std::vector<StackedLabel> MergeSamePriceLabels(
+    const std::vector<RsLevel>& levels,
+    double tick,
+    int labelOffsetTicks,
+    const DisplayColors& colors)
+{
+    std::vector<LabelCandidate> candidates;
+    candidates.reserve(levels.size());
+    for (int i = 0; i < static_cast<int>(levels.size()); ++i)
+    {
+        const std::string displayLabel = DisplayLabel(levels[i]);
+        if (displayLabel.empty())
+            continue;
+
+        LabelCandidate candidate;
+        candidate.name = displayLabel;
+        candidate.price = levels[i].price;
+        candidate.color = LevelColor(levels[i], colors);
+        candidate.priority = LabelPriority(levels[i]);
+        candidate.direction = LabelDirection(levels[i]);
+        candidate.sourceIndex = i;
+        candidates.push_back(candidate);
+    }
+
+    std::sort(candidates.begin(), candidates.end(), [](const LabelCandidate& a, const LabelCandidate& b) {
+        if (a.price != b.price)
+            return a.price < b.price;
+        if (a.priority != b.priority)
+            return a.priority > b.priority;
+        return a.sourceIndex < b.sourceIndex;
+    });
+
+    const double safeTick = tick > 0.0 ? tick : 0.01;
+    const double halfTick = safeTick * 0.5;
+    const double baseOffset = safeTick * static_cast<double>(AtLeast(1, labelOffsetTicks));
+
+    std::vector<StackedLabel> merged;
+    size_t index = 0;
+    while (index < candidates.size())
+    {
+        size_t groupEnd = index + 1;
+        while (groupEnd < candidates.size() &&
+               std::fabs(candidates[groupEnd].price - candidates[index].price) <= halfTick)
+        {
+            ++groupEnd;
+        }
+
+        std::vector<const LabelCandidate*> group;
+        group.reserve(groupEnd - index);
+        for (size_t k = index; k < groupEnd; ++k)
+            group.push_back(&candidates[k]);
+
+        std::sort(group.begin(), group.end(), [](const LabelCandidate* a, const LabelCandidate* b) {
+            if (a->priority != b->priority)
+                return a->priority > b->priority;
+            return a->sourceIndex < b->sourceIndex;
+        });
+
+        const LabelCandidate* primary = group[0];
+        std::vector<std::string> names;
+        for (const LabelCandidate* member : group)
+        {
+            if (!ContainsText(names, member->name))
+                names.push_back(member->name);
+        }
+
+        std::string combinedName;
+        for (size_t k = 0; k < names.size(); ++k)
+        {
+            if (k > 0)
+                combinedName += " / ";
+            combinedName += names[k];
+        }
+
+        StackedLabel label;
+        label.text = combinedName + " " + FormatLabelPrice(primary->price);
+        label.price = primary->price;
+        label.desiredPrice = primary->price + baseOffset * static_cast<double>(primary->direction);
+        label.placedPrice = label.desiredPrice;
+        label.color = primary->color;
+        merged.push_back(label);
+
+        index = groupEnd;
+    }
+
+    std::sort(merged.begin(), merged.end(), [](const StackedLabel& a, const StackedLabel& b) {
+        return a.price < b.price;
+    });
+
+    return merged;
+}
+
+// Nudges adjacent labels apart by at least minPriceGap while keeping each
+// label as close as possible to its desired price and preserving ascending
+// price sequence (Pool Adjacent Violators on shifted targets d_i - i*gap).
+void StackLabelsByPrice(std::vector<StackedLabel>& labels, double minPriceGap)
+{
+    const size_t count = labels.size();
+    if (count == 0)
+        return;
+
+    if (minPriceGap <= 0.0)
+    {
+        for (StackedLabel& label : labels)
+            label.placedPrice = label.desiredPrice;
+        return;
+    }
+
+    struct PoolBlock
+    {
+        size_t start = 0;
+        size_t length = 0;
+        double sum = 0.0;
+        double mean() const { return sum / static_cast<double>(length); }
+    };
+
+    std::vector<PoolBlock> blocks;
+    blocks.reserve(count);
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        const double shifted = labels[i].desiredPrice - static_cast<double>(i) * minPriceGap;
+        PoolBlock block;
+        block.start = i;
+        block.length = 1;
+        block.sum = shifted;
+        blocks.push_back(block);
+
+        while (blocks.size() >= 2)
+        {
+            PoolBlock& prev = blocks[blocks.size() - 2];
+            const PoolBlock& curr = blocks[blocks.size() - 1];
+            if (prev.mean() <= curr.mean())
+                break;
+            prev.length += curr.length;
+            prev.sum += curr.sum;
+            blocks.pop_back();
+        }
+    }
+
+    for (const PoolBlock& block : blocks)
+    {
+        const double base = block.mean();
+        for (size_t offset = 0; offset < block.length; ++offset)
+        {
+            const size_t idx = block.start + offset;
+            labels[idx].placedPrice = base + static_cast<double>(idx) * minPriceGap;
+        }
+    }
+}
+
+double ChartPricePerPixel(SCStudyInterfaceRef sc, double referencePrice, double tick)
+{
+    const double safeTick = tick > 0.0 ? tick : 0.01;
+    double anchor = referencePrice;
+    if (sc.ArraySize > 0 && sc.Close[sc.ArraySize - 1] > 0.0f)
+        anchor = static_cast<double>(sc.Close[sc.ArraySize - 1]);
+
+    const double spans[2] = { safeTick * 100.0, safeTick * 1000.0 };
+    for (int i = 0; i < 2; ++i)
+    {
+        const double delta = spans[i];
+        const int yLow = sc.RegionValueToYPixelCoordinate(static_cast<float>(anchor - delta), sc.GraphRegion);
+        const int yHigh = sc.RegionValueToYPixelCoordinate(static_cast<float>(anchor + delta), sc.GraphRegion);
+        const double pixelSpan = std::fabs(static_cast<double>(yLow - yHigh));
+        if (pixelSpan >= 1.0)
+            return (2.0 * delta) / pixelSpan;
+    }
+
+    return 0.0;
+}
+
+void DrawLabelTool(SCStudyInterfaceRef sc, int index, const char* text, double value, COLORREF color)
+{
+    s_UseTool labelTool;
+    labelTool.Clear();
+    labelTool.ChartNumber = sc.ChartNumber;
+    labelTool.DrawingType = DRAWING_TEXT;
+    labelTool.LineNumber = RS_LABEL_BASE + index;
+    labelTool.AddMethod = UTAM_ADD_OR_ADJUST;
+    labelTool.Region = sc.GraphRegion;
+    labelTool.BeginDateTime = -2;
+    labelTool.BeginValue = static_cast<float>(value);
+    labelTool.Color = color;
+    labelTool.FontSize = RS_LABEL_FONT_SIZE;
+    labelTool.FontBold = 1;
+    labelTool.TransparentLabelBackground = 1;
+    DisableToolAutoLabels(labelTool);
+    labelTool.Text = text;
+    sc.UseTool(labelTool);
+}
+
+void DeleteUnusedLabels(SCStudyInterfaceRef sc, int usedLabelCount)
+{
+    for (int i = usedLabelCount; i < RS_MAX_LEVELS; ++i)
+        sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LABEL_BASE + i);
+}
+
+void DrawLevelLine(SCStudyInterfaceRef sc, const RsLevel& level, int index, int lineWidth, const DisplayColors& colors)
 {
     const int lineNumber = RS_LINE_BASE + index;
     const COLORREF color = LevelColor(level, colors);
@@ -817,35 +1069,53 @@ void DrawLevel(SCStudyInterfaceRef sc, const RsLevel& level, int index, int line
     lineTool.LineStyle = IsHalfGap(level) ? LINESTYLE_DASH : LINESTYLE_SOLID;
     DisableToolAutoLabels(lineTool);
     sc.UseTool(lineTool);
+}
 
-    const std::string displayLabel = DisplayLabel(level);
-    if (!showLabels || displayLabel.empty())
+int DrawLevelLabels(
+    SCStudyInterfaceRef sc,
+    const std::vector<RsLevel>& levels,
+    bool showLabels,
+    bool stackLabels,
+    int labelOffsetTicks,
+    double pricePerPixel,
+    const DisplayColors& colors)
+{
+    if (!showLabels)
     {
-        sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LABEL_BASE + index);
-        return;
+        DeleteUnusedLabels(sc, 0);
+        return 0;
     }
 
-    SCString label;
-    label.Format("%s %.2f", displayLabel.c_str(), level.price);
-    const float tick = sc.TickSize > 0.0f ? sc.TickSize : 0.01f;
-    const float labelOffset = tick * static_cast<float>(AtLeast(1, labelOffsetTicks)) * static_cast<float>(LabelDirection(level));
+    const double tick = sc.TickSize > 0.0f ? static_cast<double>(sc.TickSize) : 0.01;
+    if (!stackLabels)
+    {
+        for (int i = 0; i < static_cast<int>(levels.size()); ++i)
+        {
+            const std::string displayLabel = DisplayLabel(levels[i]);
+            if (displayLabel.empty())
+            {
+                sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LABEL_BASE + i);
+                continue;
+            }
 
-    s_UseTool labelTool;
-    labelTool.Clear();
-    labelTool.ChartNumber = sc.ChartNumber;
-    labelTool.DrawingType = DRAWING_TEXT;
-    labelTool.LineNumber = RS_LABEL_BASE + index;
-    labelTool.AddMethod = UTAM_ADD_OR_ADJUST;
-    labelTool.Region = sc.GraphRegion;
-    labelTool.BeginDateTime = -2;
-    labelTool.BeginValue = static_cast<float>(level.price) + labelOffset;
-    labelTool.Color = color;
-    labelTool.FontSize = 9;
-    labelTool.FontBold = 1;
-    labelTool.TransparentLabelBackground = 1;
-    DisableToolAutoLabels(labelTool);
-    labelTool.Text = label;
-    sc.UseTool(labelTool);
+            SCString label;
+            label.Format("%s %.2f", displayLabel.c_str(), levels[i].price);
+            const double labelOffset = tick * static_cast<double>(AtLeast(1, labelOffsetTicks)) * static_cast<double>(LabelDirection(levels[i]));
+            DrawLabelTool(sc, i, label.GetChars(), levels[i].price + labelOffset, LevelColor(levels[i], colors));
+        }
+        DeleteUnusedLabels(sc, static_cast<int>(levels.size()));
+        return static_cast<int>(levels.size());
+    }
+
+    std::vector<StackedLabel> stacked = MergeSamePriceLabels(levels, tick, labelOffsetTicks, colors);
+    const double minPriceGap = pricePerPixel > 0.0 ? RS_LABEL_HEIGHT_PX * pricePerPixel : 0.0;
+    StackLabelsByPrice(stacked, minPriceGap);
+
+    const int labelCount = static_cast<int>(stacked.size());
+    for (int i = 0; i < labelCount; ++i)
+        DrawLabelTool(sc, i, stacked[i].text.c_str(), stacked[i].placedPrice, stacked[i].color);
+    DeleteUnusedLabels(sc, labelCount);
+    return labelCount;
 }
 
 void DrawZoneFill(SCStudyInterfaceRef sc, const RsLevel& first, const RsLevel& second, int index, int opacityPercent, const DisplayColors& colors)
@@ -965,10 +1235,7 @@ int DrawZoneFills(SCStudyInterfaceRef sc, const std::vector<RsLevel>& levels, bo
 void DeleteUnusedDrawings(SCStudyInterfaceRef sc, int usedCount, int usedZoneCount)
 {
     for (int i = usedCount; i < RS_MAX_LEVELS; ++i)
-    {
         sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LINE_BASE + i);
-        sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LABEL_BASE + i);
-    }
     for (int i = usedZoneCount; i < RS_MAX_LEVELS; ++i)
         sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_ZONE_BASE + i);
 }
@@ -1045,6 +1312,9 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
 
     // Diagnostics
     SCInputRef ShowDebugStatus = sc.Input[42];
+
+    // Appended at the end to preserve saved input indices on existing charts
+    SCInputRef StackOverlappingLabels = sc.Input[43];
 
     SCSubgraphRef UpperFillTop = sc.Subgraph[SG_UPPER_FILL_TOP];
     SCSubgraphRef UpperFillBottom = sc.Subgraph[SG_UPPER_FILL_BOTTOM];
@@ -1211,6 +1481,9 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         ShowDebugStatus.Name = "Show debug status";
         ShowDebugStatus.SetYesNo(0);
 
+        StackOverlappingLabels.Name = "Stack overlapping labels";
+        StackOverlappingLabels.SetYesNo(1);
+
         // Fill-pair subgraphs must be named so Sierra Chart plots them.
         UpperFillTop.Name = "VARIS Upper Fill Top";
         UpperFillTop.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_TOP;
@@ -1286,13 +1559,17 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     int& lastFeedSeconds = sc.GetPersistentInt(3);
     int& lastLevelCount = sc.GetPersistentInt(4);
     int& migratedFollowChartSymbol = sc.GetPersistentInt(5);
+    int& lastLabelConfig = sc.GetPersistentInt(6);
     double& capturedRiskInterval = sc.GetPersistentDouble(1);
+    double& lastLabelPricePerPixel = sc.GetPersistentDouble(2);
+    double& lastReferencePrice = sc.GetPersistentDouble(3);
     SCString& sourceState = sc.GetPersistentSCString(1);
     SCString& statsText = sc.GetPersistentSCString(2);
     SCString& lastIssue = sc.GetPersistentSCString(3);
     SCString& lastResolvedSymbol = sc.GetPersistentSCString(4);
     SCString& lastRequestPath = sc.GetPersistentSCString(5);
     SCString& lastFeedDebug = sc.GetPersistentSCString(6);
+    SCString& lastFeedBody = sc.GetPersistentSCString(7);
 
     if (migratedFollowChartSymbol == 0)
     {
@@ -1327,16 +1604,21 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     if (lastResolvedText == nullptr || requestSymbolText == nullptr || std::strcmp(lastResolvedText, requestSymbolText) != 0)
     {
         capturedRiskInterval = 0.0;
+        lastLabelPricePerPixel = 0.0;
+        lastReferencePrice = 0.0;
         lastFeedSeconds = 0;
         lastLevelCount = 0;
+        lastLabelConfig = -1;
         requestState = RS_REQUEST_NONE;
         sourceState = "unknown";
         statsText = "";
         lastIssue = "";
         lastRequestPath = "";
         lastFeedDebug = "";
+        lastFeedBody = "";
         sc.HTTPResponse = "";
         DeleteUnusedDrawings(sc, 0, 0);
+        DeleteUnusedLabels(sc, 0);
         lastResolvedSymbol = requestSymbol;
     }
 
@@ -1370,9 +1652,16 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         sc.HTTPResponse = "";
     }
 
+    const bool showLabels = ShowLabels.GetYesNo() != 0;
+    const bool stackLabels = StackOverlappingLabels.GetYesNo() != 0;
+    const int labelOffsetTicks = LabelOffsetTicks.GetInt();
+    const int labelConfig = (showLabels ? 1 : 0) | (stackLabels ? 2 : 0) | (labelOffsetTicks << 2);
+    const double tick = sc.TickSize > 0.0f ? static_cast<double>(sc.TickSize) : 0.01;
+
     if (requestState == RS_REQUEST_FEED && sc.HTTPResponse.GetLength() > 0)
     {
         const int responseLength = sc.HTTPResponse.GetLength();
+        lastFeedBody = sc.HTTPResponse;
         const std::vector<std::string> rows = SplitLines(sc.HTTPResponse);
         const int rawRowCount = static_cast<int>(rows.size());
         const std::string shape = ResponseShape(sc.HTTPResponse);
@@ -1382,8 +1671,16 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         const std::vector<RsLevel> levels = ParseLevelsRows(rows);
         const int zoneCount = DrawZoneFills(sc, levels, ShowZoneFills.GetYesNo() != 0, ZoneFillOpacity.GetInt(), colors);
         for (int i = 0; i < static_cast<int>(levels.size()); ++i)
-            DrawLevel(sc, levels[i], i, LineWidth.GetInt(), ShowLabels.GetYesNo() != 0, LabelOffsetTicks.GetInt(), colors);
+            DrawLevelLine(sc, levels[i], i, LineWidth.GetInt(), colors);
         DeleteUnusedDrawings(sc, static_cast<int>(levels.size()), zoneCount);
+
+        const double referencePrice = levels.empty() ? 0.0 : levels[levels.size() / 2].price;
+        const double pricePerPixel = (showLabels && stackLabels) ? ChartPricePerPixel(sc, referencePrice, tick) : 0.0;
+        DrawLevelLabels(sc, levels, showLabels, stackLabels, labelOffsetTicks, pricePerPixel, colors);
+        lastReferencePrice = referencePrice;
+        lastLabelPricePerPixel = pricePerPixel;
+        lastLabelConfig = labelConfig;
+
         statsText = FormatStatsText(rows, requestSymbol.GetChars());
 
         const double nextRi = FindRiskInterval(rows);
@@ -1408,6 +1705,24 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
             nextRi);
         requestState = RS_REQUEST_NONE;
         sc.HTTPResponse = "";
+    }
+    else if (lastFeedBody.GetLength() > 0)
+    {
+        const double currentPricePerPixel = (showLabels && stackLabels)
+            ? ChartPricePerPixel(sc, lastReferencePrice, tick)
+            : 0.0;
+        const bool scaleValidityChanged = (currentPricePerPixel > 0.0) != (lastLabelPricePerPixel > 0.0);
+        const bool scaleRatioChanged = currentPricePerPixel > 0.0 && lastLabelPricePerPixel > 0.0 &&
+            std::fabs(currentPricePerPixel - lastLabelPricePerPixel) > lastLabelPricePerPixel * 0.01;
+        const bool configChanged = labelConfig != lastLabelConfig;
+
+        if (configChanged || (showLabels && stackLabels && (scaleValidityChanged || scaleRatioChanged)))
+        {
+            const std::vector<RsLevel> cachedLevels = ParseLevelsRows(SplitLines(lastFeedBody));
+            DrawLevelLabels(sc, cachedLevels, showLabels, stackLabels, labelOffsetTicks, currentPricePerPixel, colors);
+            lastLabelPricePerPixel = currentPricePerPixel;
+            lastLabelConfig = labelConfig;
+        }
     }
 
     const bool varisEnabled = ShowVarisZones.GetYesNo() != 0;

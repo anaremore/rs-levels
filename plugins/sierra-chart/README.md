@@ -47,6 +47,7 @@ Connection and symbol:
 RS Levels display and colors:
 
 - `Show labels`, default on
+- `Stack overlapping labels`, default on (appended at the end of the input list to preserve existing saved input indices; merges same-price labels and nudges nearby labels apart in pixel space as the chart scale changes)
 - `Show zone fills`, default on
 - `Zone fill opacity percent`, default `12`
 - `Label offset ticks`, default `2`
@@ -90,7 +91,7 @@ If you previously installed the two separate studies, remove both **RS Levels Di
 
 - Poll `/sierra/:symbol` once per refresh interval for source state, display levels, DD/RI/Res/MRes/WRes/Map context, and VARIS `RI`, with `Auto` symbol detection from the Sierra chart symbol.
 - Draw level lines in the chart region at each price, up to 500 rows, using two-point ACSIL line drawings. Multiple yellow-line and red-line rows are drawn independently, including numbered Rocket Scooter aliases such as `YL2` and `RL3`.
-- Draw cleaned labels near the right edge of the chart, offset above or below the line. Labels can be hidden from the study inputs.
+- Draw cleaned labels near the right edge of the chart, offset above or below the line. When `Stack overlapping labels` is enabled, labels sharing a price (within half a tick) merge into a single prioritized label (for example `MHP / Bear Zone 26523.90`) and nearby labels nudge apart by one label height in pixels, re-laying out automatically when the chart vertical scale changes. Labels can be hidden from the study inputs.
 - Suppress duplicate same-name open/close rows from noisy feeds, so only one `Close` label is drawn while independent manual lines still remain separate by price.
 - Fill matched bull and bear zone top/bottom pairs with low-opacity zone color.
 - Draw VARIS session VWAP and RI bands as chart subgraphs, with translucent fill-pair subgraphs shading the `+0.5..+1 RI` and `-0.5..-1 RI` regions underneath the crisp VWAP and band lines.
