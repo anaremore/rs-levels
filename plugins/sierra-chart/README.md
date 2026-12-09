@@ -42,12 +42,13 @@ Connection and symbol:
 - `Symbol override (Auto, ES, MES, NQ, MNQ)`, default `Auto`
 - `Refresh interval milliseconds`, default `1000` ms
 - `Local stale seconds`, default `82800` (23 hours)
-- `Show status`, default on
+- `Show status`, default on (hidden while healthy live with API RI; shown for waiting, stale, manual RI fallback, and issue states)
 
 RS Levels display and colors:
 
 - `Show labels`, default on
 - `Stack overlapping labels`, default on (appended at the end of the input list to preserve existing saved input indices; merges same-price labels and nudges nearby labels apart in pixel space as the chart scale changes)
+- `Hide stats header`, default No (appended at the end to preserve saved input indices; draws a two-line top-left stats header with a dark backing box)
 - `Show zone fills`, default on
 - `Zone fill opacity percent`, default `12`
 - `Label offset ticks`, default `2`
@@ -95,7 +96,8 @@ If you previously installed the two separate studies, remove both **RS Levels Di
 - Suppress duplicate same-name open/close rows from noisy feeds, so only one `Close` label is drawn while independent manual lines still remain separate by price.
 - Fill matched bull and bear zone top/bottom pairs with low-opacity zone color.
 - Draw VARIS session VWAP and RI bands as chart subgraphs, with translucent fill-pair subgraphs shading the `+0.5..+1 RI` and `-0.5..-1 RI` regions underneath the crisp VWAP and band lines.
-- Show waiting, offline, stale, timeout, parsed row-count, and `API RI` / `manual RI` state in a single chart status marker, plus a bottom-left stats marker when context is available.
+- Draw a two-line top-left stats header (`NQ · Map ...  DD ...  RI ...` / `Res ...  WRes ...  MRes ...`) on a dark backing box using Sierra's GDI paint callback (`p_GDIFunction`), with color-coded bold values when live and an amber `STALE` badge with dimmed non-bold values when stale or on an HTTP issue.
+- Hide the bottom-left status marker while healthy live (live with API RI), and show waiting, stale, manual RI fallback, and issue states in the bottom-left status marker when attention is needed.
 - When debug status is enabled, show the latest request path, response length, response shape, raw row count, parsed row count, source state, detected stat keys, parsed RI, and build tag (`rs-levels-sierra-...`). This is intentionally scrubbed and hidden by default: it does not include captured Rocket Scooter URLs, response bodies, account data, or credentials.
 
 ## Safety Boundary
