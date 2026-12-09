@@ -22,8 +22,7 @@ COPY docs/openapi.yaml ./docs/openapi.yaml
 COPY plugins/manifest.json ./plugins/manifest.json
 COPY deploy/clank ./deploy/clank
 
-ENV NODE_ENV=production \
-    RS_LEVELS_HOST=127.0.0.1 \
+ENV RS_LEVELS_HOST=127.0.0.1 \
     RS_LEVELS_PORT=8765 \
     RS_LEVELS_ALLOW_REMOTE=0 \
     RS_LEVELS_DATA_DIR=/data/rs-levels \
