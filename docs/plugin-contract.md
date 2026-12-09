@@ -49,9 +49,8 @@ Adapters should use the narrowest endpoint that matches the job:
 | Adapter job | Preferred contract | Notes |
 | --- | --- | --- |
 | Horizontal level overlay | `GET /levels/:symbol/rows` or `GET /levels/:symbol?format=rows` | Draw only price levels from `name,price,red,green,blue,kind` rows. |
-| Sierra Chart RS Levels overlay | `GET /sierra/:symbol` | Sierra receives source state, level rows, and context rows in one ACSIL-friendly plain-text response. |
+| Sierra Chart RS Levels (levels and VARIS Zones) | `GET /sierra/:symbol` | The single Sierra study receives source state, level rows, and context rows, including the `RI` used for its built-in VARIS Zones, in one ACSIL-friendly plain-text response. |
 | Context/stat panel | `GET /stats/:symbol?format=rows` or `GET /stats/:symbol/rows` | Read `DD`, `RI`, `Res`, `MRes`, `WRes`, and `Map` without parsing price-level rows. |
-| Sierra Chart VARIS Zones | `GET /sierra/:symbol` | Sierra VARIS reads the `RI` stat row from the same ACSIL-friendly feed used by the Sierra RS Levels study. |
 | NinjaTrader, Quantower, and Bookmap VARIS Zones | `GET /stats/:symbol?format=rows` | These adapters need `RI` and can use the narrow stats feed directly. |
 | TradingView RS Levels and VARIS | `GET /tradingview` or `GET /tradingview/:symbol` | Pine cannot poll localhost; users send the short `RSLEVELS|2` payload through the opt-in extension helper or paste it manually. |
 | Thinkorswim RS Levels | Extension-selected `RSLEVELS|2` section; optional `GET /thinkorswim/:symbol` | ThinkScript cannot poll localhost; the extension generates one symbol study locally and users replace the custom study source. |

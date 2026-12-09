@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.4";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.5";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -47,9 +47,6 @@ struct RsLevel
 {
     std::string name;
     double price = 0.0;
-    int red = 158;
-    int green = 158;
-    int blue = 158;
     std::string kind = "unknown";
 };
 
@@ -102,19 +99,15 @@ std::string Trim(const std::string& value)
     return value.substr(first, last - first + 1);
 }
 
-int ClampColor(const std::string& value)
-{
-    const int parsed = std::atoi(value.c_str());
-    if (parsed < 0)
-        return 0;
-    if (parsed > 255)
-        return 255;
-    return parsed;
-}
-
 int AtLeast(int minimum, int value)
 {
     return value < minimum ? minimum : value;
+}
+
+// Seconds from start to now on the 0..86399 time-of-day clock, wrapping past midnight.
+int ElapsedSecondsOfDay(int start, int now)
+{
+    return now >= start ? now - start : 86400 - start + now;
 }
 
 double PositiveOr(double value, double fallback)
@@ -300,16 +293,6 @@ void ResolveStudySymbol(SCStudyInterfaceRef sc, const char* inputSymbol, bool fo
     out = "MES";
 }
 
-bool IsKnownFamilyOverride(const char* inputSymbol)
-{
-    if (inputSymbol == nullptr || *inputSymbol == 0)
-        return false;
-    return EqualsIgnoreCase(inputSymbol, "ES") ||
-        EqualsIgnoreCase(inputSymbol, "MES") ||
-        EqualsIgnoreCase(inputSymbol, "NQ") ||
-        EqualsIgnoreCase(inputSymbol, "MNQ");
-}
-
 double FirstPositiveNumber(const std::string& value)
 {
     const char* text = value.c_str();
@@ -321,8 +304,12 @@ double FirstPositiveNumber(const std::string& value)
 
         char* end = nullptr;
         const double parsed = std::strtod(text + i, &end);
-        if (end != text + i && parsed > 0.0)
+        if (end == text + i)
+            continue;
+        if (parsed > 0.0)
             return parsed;
+        // Skip the whole non-positive number so "-25" is not re-read as 25.
+        i = static_cast<int>(end - text) - 1;
     }
 
     return 0.0;
@@ -487,8 +474,6 @@ std::string NormalizedKind(const std::string& name, const std::string& explicitK
     const std::string inferred = InferKind(name);
     if (ShouldUseInferredKind(clean, inferred))
         return inferred;
-    if (!clean.empty() && clean != "zone")
-        return clean;
     return clean.empty() ? inferred : clean;
 }
 
@@ -526,9 +511,6 @@ bool ParseLevelRow(const std::string& row, RsLevel& out)
 
     out.name = fields[0];
     out.price = price;
-    out.red = ClampColor(fields[2]);
-    out.green = ClampColor(fields[3]);
-    out.blue = ClampColor(fields[4]);
     out.kind = NormalizedKind(fields[0], fields.size() >= 6 ? fields[5] : "");
     return true;
 }
@@ -811,7 +793,6 @@ struct LabelCandidate
 struct StackedLabel
 {
     std::string text;
-    double price = 0.0;
     double desiredPrice = 0.0;
     double placedPrice = 0.0;
     COLORREF color = RGB(158, 158, 158);
@@ -926,7 +907,6 @@ std::vector<StackedLabel> MergeSamePriceLabels(
 
         StackedLabel label;
         label.text = combinedName + " " + FormatLabelPrice(primary->price);
-        label.price = primary->price;
         label.desiredPrice = primary->price + baseOffset * static_cast<double>(primary->direction);
         label.placedPrice = label.desiredPrice;
         label.color = primary->color;
@@ -935,10 +915,7 @@ std::vector<StackedLabel> MergeSamePriceLabels(
         index = groupEnd;
     }
 
-    std::sort(merged.begin(), merged.end(), [](const StackedLabel& a, const StackedLabel& b) {
-        return a.price < b.price;
-    });
-
+    // Groups are built from price-sorted candidates, so merged is already sorted by ascending price.
     return merged;
 }
 
@@ -1089,22 +1066,22 @@ void DrawLevelLine(SCStudyInterfaceRef sc, const RsLevel& level, int index, int 
     sc.UseTool(lineTool);
 }
 
-int DrawLevelLabels(
+void DrawLevelLabels(
     SCStudyInterfaceRef sc,
     const std::vector<RsLevel>& levels,
     bool showLabels,
     bool stackLabels,
     int labelOffsetTicks,
+    double tick,
     double pricePerPixel,
     const DisplayColors& colors)
 {
     if (!showLabels)
     {
         DeleteUnusedLabels(sc, 0);
-        return 0;
+        return;
     }
 
-    const double tick = sc.TickSize > 0.0f ? static_cast<double>(sc.TickSize) : 0.01;
     if (!stackLabels)
     {
         for (int i = 0; i < static_cast<int>(levels.size()); ++i)
@@ -1122,7 +1099,7 @@ int DrawLevelLabels(
             DrawLabelTool(sc, i, label.GetChars(), levels[i].price + labelOffset, LevelColor(levels[i], colors));
         }
         DeleteUnusedLabels(sc, static_cast<int>(levels.size()));
-        return static_cast<int>(levels.size());
+        return;
     }
 
     std::vector<StackedLabel> stacked = MergeSamePriceLabels(levels, tick, labelOffsetTicks, colors);
@@ -1133,7 +1110,6 @@ int DrawLevelLabels(
     for (int i = 0; i < labelCount; ++i)
         DrawLabelTool(sc, i, stacked[i].text.c_str(), stacked[i].placedPrice, stacked[i].color);
     DeleteUnusedLabels(sc, labelCount);
-    return labelCount;
 }
 
 void DrawZoneFill(SCStudyInterfaceRef sc, const RsLevel& first, const RsLevel& second, int index, int opacityPercent, const DisplayColors& colors)
@@ -1160,24 +1136,23 @@ void DrawZoneFill(SCStudyInterfaceRef sc, const RsLevel& first, const RsLevel& s
     sc.UseTool(tool);
 }
 
+struct ZonePair
+{
+    RsLevel top;
+    RsLevel bottom;
+    bool hasTop = false;
+    bool hasBottom = false;
+};
+
 int DrawZoneFills(SCStudyInterfaceRef sc, const std::vector<RsLevel>& levels, bool showZoneFills, int opacityPercent, const DisplayColors& colors)
 {
     if (!showZoneFills)
         return 0;
 
     int nextIndex = 0;
-    RsLevel bullTop;
-    RsLevel bullBottom;
-    RsLevel bearTop;
-    RsLevel bearBottom;
-    RsLevel zoneTop;
-    RsLevel zoneBottom;
-    bool hasBullTop = false;
-    bool hasBullBottom = false;
-    bool hasBearTop = false;
-    bool hasBearBottom = false;
-    bool hasZoneTop = false;
-    bool hasZoneBottom = false;
+    ZonePair bull;
+    ZonePair bear;
+    ZonePair generic;
 
     for (const RsLevel& level : levels)
     {
@@ -1188,62 +1163,22 @@ int DrawZoneFills(SCStudyInterfaceRef sc, const std::vector<RsLevel>& levels, bo
         if (side == 0)
             continue;
 
-        if (level.kind == "zone-bull")
+        ZonePair& pair = level.kind == "zone-bull" ? bull : (level.kind == "zone-bear" ? bear : generic);
+        if (side > 0)
         {
-            if (side > 0)
-            {
-                bullTop = level;
-                hasBullTop = true;
-            }
-            else
-            {
-                bullBottom = level;
-                hasBullBottom = true;
-            }
-            if (hasBullTop && hasBullBottom && nextIndex < RS_MAX_LEVELS)
-            {
-                DrawZoneFill(sc, bullTop, bullBottom, nextIndex++, opacityPercent, colors);
-                hasBullTop = false;
-                hasBullBottom = false;
-            }
-        }
-        else if (level.kind == "zone-bear")
-        {
-            if (side > 0)
-            {
-                bearTop = level;
-                hasBearTop = true;
-            }
-            else
-            {
-                bearBottom = level;
-                hasBearBottom = true;
-            }
-            if (hasBearTop && hasBearBottom && nextIndex < RS_MAX_LEVELS)
-            {
-                DrawZoneFill(sc, bearTop, bearBottom, nextIndex++, opacityPercent, colors);
-                hasBearTop = false;
-                hasBearBottom = false;
-            }
+            pair.top = level;
+            pair.hasTop = true;
         }
         else
         {
-            if (side > 0)
-            {
-                zoneTop = level;
-                hasZoneTop = true;
-            }
-            else
-            {
-                zoneBottom = level;
-                hasZoneBottom = true;
-            }
-            if (hasZoneTop && hasZoneBottom && nextIndex < RS_MAX_LEVELS)
-            {
-                DrawZoneFill(sc, zoneTop, zoneBottom, nextIndex++, opacityPercent, colors);
-                hasZoneTop = false;
-                hasZoneBottom = false;
-            }
+            pair.bottom = level;
+            pair.hasBottom = true;
+        }
+        if (pair.hasTop && pair.hasBottom && nextIndex < RS_MAX_LEVELS)
+        {
+            DrawZoneFill(sc, pair.top, pair.bottom, nextIndex++, opacityPercent, colors);
+            pair.hasTop = false;
+            pair.hasBottom = false;
         }
     }
 
@@ -1576,7 +1511,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     int& lastRequestSeconds = sc.GetPersistentInt(2);
     int& lastFeedSeconds = sc.GetPersistentInt(3);
     int& lastLevelCount = sc.GetPersistentInt(4);
-    int& migratedFollowChartSymbol = sc.GetPersistentInt(5);
+    // Persistent int 5 was a one-time symbol-input migration; leave the slot unused.
     int& lastLabelConfig = sc.GetPersistentInt(6);
     double& capturedRiskInterval = sc.GetPersistentDouble(1);
     double& lastLabelPricePerPixel = sc.GetPersistentDouble(2);
@@ -1588,14 +1523,6 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     SCString& lastRequestPath = sc.GetPersistentSCString(5);
     SCString& lastFeedDebug = sc.GetPersistentSCString(6);
     SCString& lastFeedBody = sc.GetPersistentSCString(7);
-
-    if (migratedFollowChartSymbol == 0)
-    {
-        if (IsKnownFamilyOverride(Symbol.GetString()))
-            Symbol.SetString("Auto");
-        FollowChartSymbol.SetYesNo(1);
-        migratedFollowChartSymbol = 1;
-    }
 
     const int nowSeconds = sc.CurrentSystemDateTime.GetTimeInSeconds();
     const int refreshSeconds = AtLeast(1, RefreshMs.GetInt() / 1000);
@@ -1625,6 +1552,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         lastLabelPricePerPixel = 0.0;
         lastReferencePrice = 0.0;
         lastFeedSeconds = 0;
+        lastRequestSeconds = 0;
         lastLevelCount = 0;
         lastLabelConfig = -1;
         requestState = RS_REQUEST_NONE;
@@ -1694,7 +1622,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
 
         const double referencePrice = levels.empty() ? 0.0 : levels[levels.size() / 2].price;
         const double pricePerPixel = (showLabels && stackLabels) ? ChartPricePerPixel(sc, referencePrice, tick) : 0.0;
-        DrawLevelLabels(sc, levels, showLabels, stackLabels, labelOffsetTicks, pricePerPixel, colors);
+        DrawLevelLabels(sc, levels, showLabels, stackLabels, labelOffsetTicks, tick, pricePerPixel, colors);
         lastReferencePrice = referencePrice;
         lastLabelPricePerPixel = pricePerPixel;
         lastLabelConfig = labelConfig;
@@ -1737,7 +1665,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         if (configChanged || (showLabels && stackLabels && (scaleValidityChanged || scaleRatioChanged)))
         {
             const std::vector<RsLevel> cachedLevels = ParseLevelsRows(SplitLines(lastFeedBody));
-            DrawLevelLabels(sc, cachedLevels, showLabels, stackLabels, labelOffsetTicks, currentPricePerPixel, colors);
+            DrawLevelLabels(sc, cachedLevels, showLabels, stackLabels, labelOffsetTicks, tick, currentPricePerPixel, colors);
             lastLabelPricePerPixel = currentPricePerPixel;
             lastLabelConfig = labelConfig;
         }
@@ -1895,7 +1823,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
             statusText.Format("RS Levels issue (%s, %d rows)", lastIssue.GetChars(), lastLevelCount);
             statusColor = RGB(242, 54, 69);
         }
-        else if (nowSeconds - lastFeedSeconds > staleSeconds || sourceState == "stale")
+        else if (ElapsedSecondsOfDay(lastFeedSeconds, nowSeconds) > staleSeconds || sourceState == "stale")
         {
             if (varisEnabled)
                 statusText.Format("RS Levels stale (%s, %d rows, RI %.2f)", sourceState.GetChars(), lastLevelCount, riskInterval);
