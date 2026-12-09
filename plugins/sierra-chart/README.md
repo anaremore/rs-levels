@@ -48,7 +48,7 @@ RS Levels display and colors:
 
 - `Show labels`, default on
 - `Stack overlapping labels`, default on (appended at the end of the input list to preserve existing saved input indices; merges same-price labels and nudges nearby labels apart in pixel space as the chart scale changes)
-- `Show stats header`, default on (appended at the end to preserve saved input indices; draws a two-line top-left stats header with a dark backing box)
+- `Hide stats header`, default No (appended at the end to preserve saved input indices; draws a two-line top-left stats header with a dark backing box)
 - `Show zone fills`, default on
 - `Zone fill opacity percent`, default `12`
 - `Label offset ticks`, default `2`

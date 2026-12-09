@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.8";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.9";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -1727,7 +1727,9 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
 
     // Appended at the end to preserve saved input indices on existing charts
     SCInputRef StackOverlappingLabels = sc.Input[43];
-    SCInputRef ShowStatsHeader = sc.Input[44];
+    // Inverted on purpose: Sierra Chart gives a newly appended input 0 on
+    // studies already on a chart, so 0 must mean "show".
+    SCInputRef HideStatsHeader = sc.Input[44];
 
     SCSubgraphRef UpperFillTop = sc.Subgraph[SG_UPPER_FILL_TOP];
     SCSubgraphRef UpperFillBottom = sc.Subgraph[SG_UPPER_FILL_BOTTOM];
@@ -1897,8 +1899,8 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         StackOverlappingLabels.Name = "Stack overlapping labels";
         StackOverlappingLabels.SetYesNo(1);
 
-        ShowStatsHeader.Name = "Show stats header";
-        ShowStatsHeader.SetYesNo(1);
+        HideStatsHeader.Name = "Hide stats header";
+        HideStatsHeader.SetYesNo(0);
 
         // Fill-pair subgraphs must be named so Sierra Chart plots them.
         UpperFillTop.Name = "VARIS Upper Fill Top";
@@ -2354,7 +2356,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_STATUS_LINE);
     }
 
-    DrawStats(sc, ShowStatsHeader.GetYesNo() != 0, requestSymbol.GetChars(), isFeedStale, colors);
+    DrawStats(sc, HideStatsHeader.GetYesNo() == 0, requestSymbol.GetChars(), isFeedStale, colors);
 
     std::string debugLine;
     if (lastFeedDebug.GetLength())
