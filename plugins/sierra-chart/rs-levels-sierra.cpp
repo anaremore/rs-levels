@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.5";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.6";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -113,6 +113,22 @@ int ElapsedSecondsOfDay(int start, int now)
 double PositiveOr(double value, double fallback)
 {
     return value > 0.0 ? value : fallback;
+}
+
+// Tick size with a fallback for charts that report none.
+double SafeTick(double tick)
+{
+    return PositiveOr(tick, 0.01);
+}
+
+// Trading-session key for a bar, from its New York time in days (SCDateTime units).
+// Bars at or after resetHour ET belong to the next day's session, so every bar from
+// one session open to the next shares a key even when no bar lands exactly on the hour.
+int SessionDayKey(double newYorkDays, int resetHour)
+{
+    const double day = std::floor(newYorkDays);
+    const int hour = static_cast<int>(std::floor((newYorkDays - day) * 24.0 + 1e-6));
+    return static_cast<int>(day) + (hour >= resetHour ? 1 : 0);
 }
 
 double HigherPrice(double first, double second)
@@ -863,7 +879,7 @@ std::vector<StackedLabel> MergeSamePriceLabels(
         return a.sourceIndex < b.sourceIndex;
     });
 
-    const double safeTick = tick > 0.0 ? tick : 0.01;
+    const double safeTick = SafeTick(tick);
     const double halfTick = safeTick * 0.5;
     const double baseOffset = safeTick * static_cast<double>(AtLeast(1, labelOffsetTicks));
 
@@ -980,7 +996,7 @@ void StackLabelsByPrice(std::vector<StackedLabel>& labels, double minPriceGap)
 
 double ChartPricePerPixel(SCStudyInterfaceRef sc, double referencePrice, double tick)
 {
-    const double safeTick = tick > 0.0 ? tick : 0.01;
+    const double safeTick = SafeTick(tick);
     double anchor = referencePrice;
     if (sc.ArraySize > 0 && sc.Close[sc.ArraySize - 1] > 0.0f)
         anchor = static_cast<double>(sc.Close[sc.ArraySize - 1]);
@@ -1030,7 +1046,7 @@ void DeleteUnusedLabels(SCStudyInterfaceRef sc, int usedLabelCount)
 // regardless of which line is drawn last.
 COLORREF SharedPriceLineColor(const std::vector<RsLevel>& levels, int index, double tick, const DisplayColors& colors)
 {
-    const double halfTick = (tick > 0.0 ? tick : 0.01) * 0.5;
+    const double halfTick = SafeTick(tick) * 0.5;
     const RsLevel& level = levels[index];
     int bestIndex = index;
     for (int i = 0; i < static_cast<int>(levels.size()); ++i)
@@ -1602,7 +1618,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     const bool stackLabels = StackOverlappingLabels.GetYesNo() != 0;
     const int labelOffsetTicks = LabelOffsetTicks.GetInt();
     const int labelConfig = (showLabels ? 1 : 0) | (stackLabels ? 2 : 0) | (labelOffsetTicks << 2);
-    const double tick = sc.TickSize > 0.0f ? static_cast<double>(sc.TickSize) : 0.01;
+    const double tick = SafeTick(static_cast<double>(sc.TickSize));
 
     if (requestState == RS_REQUEST_FEED && sc.HTTPResponse.GetLength() > 0)
     {
@@ -1737,16 +1753,28 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         UpperLevel3.LineWidth = bandLineWidth;
         LowerLevel3.LineWidth = bandLineWidth;
 
+        // VWAP resets when a bar starts a new trading session, judged in New York time so
+        // the reset hour means ET whatever time zone the chart uses. The chart-to-ET offset
+        // is looked up once per chart calendar day rather than for every bar.
         double cumulativeTpv = 0.0;
         double cumulativeVolume = 0.0;
+        int previousSessionKey = 0;
+        int offsetChartDay = -1;
+        double newYorkOffsetDays = 0.0;
         for (int i = 0; i < sc.ArraySize; ++i)
         {
             const SCDateTime dateTime = sc.BaseDateTimeIn[i];
-            const bool isResetMinute = dateTime.GetHour() == resetHour && dateTime.GetMinute() == 0;
-            const bool prevWasResetMinute = i > 0 &&
-                sc.BaseDateTimeIn[i - 1].GetHour() == resetHour &&
-                sc.BaseDateTimeIn[i - 1].GetMinute() == 0;
-            const bool reset = i == 0 || (isResetMinute && !prevWasResetMinute);
+            const double chartDays = dateTime.GetAsDouble();
+            const int chartDay = static_cast<int>(std::floor(chartDays));
+            if (chartDay != offsetChartDay)
+            {
+                const SCDateTime newYorkTime = sc.ConvertDateTimeFromChartTimeZone(dateTime, TIMEZONE_NEW_YORK);
+                newYorkOffsetDays = newYorkTime.GetAsDouble() - chartDays;
+                offsetChartDay = chartDay;
+            }
+            const int sessionKey = SessionDayKey(chartDays + newYorkOffsetDays, resetHour);
+            const bool reset = i == 0 || sessionKey != previousSessionKey;
+            previousSessionKey = sessionKey;
             const double typical = (static_cast<double>(sc.High[i]) + static_cast<double>(sc.Low[i]) + static_cast<double>(sc.Close[i])) / 3.0;
             const double volume = static_cast<double>(sc.Volume[i]);
             if (reset)
