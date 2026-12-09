@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.9";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.10";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -30,10 +30,10 @@ constexpr double RS_LABEL_HEIGHT_PX = 14.0;
 constexpr int RS_STATS_HEADER_PTR_KEY = 1;
 constexpr int RS_HEADER_OFFSET_X = 8;
 constexpr int RS_HEADER_OFFSET_Y = 24;
-constexpr int RS_HEADER_PAD_X = 8;
-constexpr int RS_HEADER_PAD_Y = 5;
+constexpr int RS_HEADER_PAD_X = 10;
+constexpr int RS_HEADER_PAD_Y = 6;
 constexpr int RS_HEADER_LINE_GAP = 3;
-constexpr int RS_HEADER_FONT_SIZE = 10;
+constexpr int RS_HEADER_FONT_SIZE = 12;
 constexpr int RS_HEADER_PAINT_GRACE_CALLS = 5;
 
 // Subgraph indices: translucent fill pairs come first so VWAP and band lines
@@ -1521,6 +1521,8 @@ void DrawLevelLine(SCStudyInterfaceRef sc, const RsLevel& level, int index, int 
     lineTool.Color = color;
     lineTool.LineWidth = static_cast<unsigned short>(lineWidth);
     lineTool.LineStyle = IsHalfGap(level) ? LINESTYLE_DASH : LINESTYLE_SOLID;
+    // Behind price bars, so the stats header painted with the study sits on top.
+    lineTool.DrawUnderneathMainGraph = 1;
     DisableToolAutoLabels(lineTool);
     sc.UseTool(lineTool);
 }
@@ -1592,6 +1594,7 @@ void DrawZoneFill(SCStudyInterfaceRef sc, const RsLevel& first, const RsLevel& s
     tool.Color = color;
     tool.SecondaryColor = color;
     tool.TransparencyLevel = 100 - ClampPercent(opacityPercent, 0, 50);
+    tool.DrawUnderneathMainGraph = 1;
     sc.UseTool(tool);
 }
 
