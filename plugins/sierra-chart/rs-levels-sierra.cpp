@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.7";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.8";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -34,6 +34,7 @@ constexpr int RS_HEADER_PAD_X = 8;
 constexpr int RS_HEADER_PAD_Y = 5;
 constexpr int RS_HEADER_LINE_GAP = 3;
 constexpr int RS_HEADER_FONT_SIZE = 10;
+constexpr int RS_HEADER_PAINT_GRACE_CALLS = 5;
 
 // Subgraph indices: translucent fill pairs come first so VWAP and band lines
 // draw cleanly on top of the shaded regions.
@@ -654,6 +655,11 @@ struct StatsHeaderState
     std::string fontFace = "Arial";
     std::vector<HeaderSegment> line1;
     std::vector<HeaderSegment> line2;
+    // Paint diagnostics: how often Sierra Chart ran the paint callback, and
+    // which path drew (0 none, 1 device context, 2 sc.Graphics).
+    int paintCalls = 0;
+    int paintPath = 0;
+    int studyCallsWithoutPaint = 0;
 };
 
 void AssignStat(const std::string& name, const std::string& value, std::string& dd, std::string& ri, std::string& res, std::string& mres, std::string& wres, std::string& map)
@@ -760,14 +766,121 @@ void BuildStatsHeaderLines(
     state.visible = true;
 }
 
+// Plain Win32 GDI painter, the same pattern as Sierra Chart user studies that
+// draw text with the device context. Every font and brush is selected out and
+// deleted before returning.
+bool PaintHeaderWithDeviceContext(HDC dc, SCStudyInterfaceRef sc, const StatsHeaderState& state)
+{
+    if (dc == nullptr)
+        return false;
+
+    const char* face = state.fontFace.empty() ? "Arial" : state.fontFace.c_str();
+    const int pixelHeight = -MulDiv(RS_HEADER_FONT_SIZE, GetDeviceCaps(dc, LOGPIXELSY), 72);
+    HFONT normalFont = CreateFontA(pixelHeight, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    HFONT boldFont = CreateFontA(pixelHeight, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
+    if (normalFont == nullptr || boldFont == nullptr)
+    {
+        if (normalFont != nullptr)
+            DeleteObject(normalFont);
+        if (boldFont != nullptr)
+            DeleteObject(boldFont);
+        return false;
+    }
+
+    HGDIOBJ priorFont = SelectObject(dc, normalFont);
+
+    auto measureLine = [&](const std::vector<HeaderSegment>& line, std::vector<int>& widths, int& lineWidth, int& lineHeight) {
+        widths.clear();
+        lineWidth = 0;
+        lineHeight = 0;
+        for (const HeaderSegment& segment : line)
+        {
+            SelectObject(dc, segment.bold ? boldFont : normalFont);
+            SIZE size = {};
+            GetTextExtentPoint32A(dc, segment.text.c_str(), static_cast<int>(segment.text.size()), &size);
+            widths.push_back(size.cx);
+            lineWidth += size.cx;
+            if (size.cy > lineHeight)
+                lineHeight = size.cy;
+        }
+    };
+
+    std::vector<int> line1Widths;
+    std::vector<int> line2Widths;
+    int line1Width = 0;
+    int line1Height = 0;
+    int line2Width = 0;
+    int line2Height = 0;
+    measureLine(state.line1, line1Widths, line1Width, line1Height);
+    if (!state.line2.empty())
+        measureLine(state.line2, line2Widths, line2Width, line2Height);
+    if (line1Height <= 0)
+        line1Height = 14;
+    if (!state.line2.empty() && line2Height <= 0)
+        line2Height = line1Height;
+
+    const int contentWidth = line1Width > line2Width ? line1Width : line2Width;
+    const int contentHeight = state.line2.empty() ? line1Height : (line1Height + RS_HEADER_LINE_GAP + line2Height);
+    const int boxLeft = sc.StudyRegionLeftCoordinate + RS_HEADER_OFFSET_X;
+    const int boxTop = sc.StudyRegionTopCoordinate + RS_HEADER_OFFSET_Y;
+
+    RECT box = { boxLeft, boxTop, boxLeft + RS_HEADER_PAD_X * 2 + contentWidth, boxTop + RS_HEADER_PAD_Y * 2 + contentHeight };
+    HBRUSH backing = CreateSolidBrush(RGB(16, 20, 26));
+    if (backing != nullptr)
+    {
+        FillRect(dc, &box, backing);
+        DeleteObject(backing);
+    }
+
+    const int priorMode = SetBkMode(dc, TRANSPARENT);
+    const UINT priorAlign = SetTextAlign(dc, TA_LEFT | TA_TOP | TA_NOUPDATECP);
+    const COLORREF priorColor = GetTextColor(dc);
+
+    auto paintLine = [&](const std::vector<HeaderSegment>& line, const std::vector<int>& widths, int x, int y) {
+        for (size_t i = 0; i < line.size(); ++i)
+        {
+            SelectObject(dc, line[i].bold ? boldFont : normalFont);
+            ::SetTextColor(dc, line[i].color);
+            TextOutA(dc, x, y, line[i].text.c_str(), static_cast<int>(line[i].text.size()));
+            x += widths[i];
+        }
+    };
+
+    const int textLeft = boxLeft + RS_HEADER_PAD_X;
+    const int line1Top = boxTop + RS_HEADER_PAD_Y;
+    paintLine(state.line1, line1Widths, textLeft, line1Top);
+    if (!state.line2.empty())
+        paintLine(state.line2, line2Widths, textLeft, line1Top + line1Height + RS_HEADER_LINE_GAP);
+
+    ::SetTextColor(dc, priorColor);
+    SetTextAlign(dc, priorAlign);
+    SetBkMode(dc, priorMode);
+    SelectObject(dc, priorFont);
+    DeleteObject(normalFont);
+    DeleteObject(boldFont);
+    return true;
+}
+
 void SCDLLCALL DrawStatsHeaderGDI(HWND WindowHandle, HDC DeviceContext, SCStudyInterfaceRef sc)
 {
     (void)WindowHandle;
-    (void)DeviceContext;
 
-    const StatsHeaderState* state = reinterpret_cast<const StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
-    if (state == nullptr || !state->visible || state->line1.empty())
+    StatsHeaderState* state = reinterpret_cast<StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
+    if (state == nullptr)
         return;
+    ++state->paintCalls;
+    state->studyCallsWithoutPaint = 0;
+    if (!state->visible || state->line1.empty())
+        return;
+
+    if (PaintHeaderWithDeviceContext(DeviceContext, sc, *state))
+    {
+        state->paintPath = 1;
+        return;
+    }
+    state->paintPath = 2;
 
     if (sc.Graphics.FillRectangleWithColor == nullptr ||
         sc.Graphics.DrawTextAt == nullptr ||
@@ -940,7 +1053,7 @@ void DrawStatus(SCStudyInterfaceRef sc, const char* text, COLORREF color)
 
 void DrawStats(SCStudyInterfaceRef sc, bool show, const char* symbol, bool stale, const DisplayColors& colors)
 {
-    // Remove any legacy single-text stats drawing from older builds.
+    // Remove the plain-text header; the fallback below redraws it when needed.
     sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_STATS_LINE);
 
     if (!show)
@@ -973,6 +1086,39 @@ void DrawStats(SCStudyInterfaceRef sc, bool show, const char* symbol, bool stale
     state->fontFace = chartFont.GetLength() > 0 ? chartFont.GetChars() : "Arial";
     BuildStatsHeaderLines(*state, symbol, stale, colors);
     sc.p_GDIFunction = state->visible ? DrawStatsHeaderGDI : nullptr;
+
+    // Fallback: if Sierra Chart has not run the paint callback for several
+    // study calls, show the header as plain stationary text so it never vanishes.
+    if (state->visible && state->studyCallsWithoutPaint < 1000)
+        ++state->studyCallsWithoutPaint;
+    if (state->visible && state->studyCallsWithoutPaint > RS_HEADER_PAINT_GRACE_CALLS)
+    {
+        std::string text;
+        for (const HeaderSegment& segment : state->line1)
+            text += segment.text;
+        if (!state->line2.empty())
+        {
+            text += "\n";
+            for (const HeaderSegment& segment : state->line2)
+                text += segment.text;
+        }
+        DrawStationaryText(sc, RS_STATS_LINE, text.c_str(), RGB(255, 255, 255), 5, 92, 10);
+    }
+}
+
+std::string StatsHeaderDebug(SCStudyInterfaceRef sc)
+{
+    const StatsHeaderState* state = reinterpret_cast<const StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
+    if (state == nullptr)
+        return "hdr=none";
+    char buffer[128] = {};
+    std::snprintf(buffer, sizeof(buffer), "hdr=%s stats=%s paints=%d path=%d waiting=%d",
+        state->visible ? "on" : "off",
+        state->stats.Empty() ? "empty" : "ok",
+        state->paintCalls,
+        state->paintPath,
+        state->studyCallsWithoutPaint);
+    return buffer;
 }
 
 void DrawDebug(SCStudyInterfaceRef sc, const char* text, bool show)
@@ -2215,7 +2361,8 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         debugLine += lastFeedDebug.GetChars();
     if (!debugLine.empty())
         debugLine += " | ";
-    debugLine += "build=";
+    debugLine += StatsHeaderDebug(sc);
+    debugLine += " | build=";
     debugLine += RS_SIERRA_BUILD;
     DrawDebug(sc, debugLine.c_str(), ShowDebugStatus.GetYesNo() != 0);
 }
