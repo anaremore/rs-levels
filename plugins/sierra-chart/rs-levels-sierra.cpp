@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.6";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.7";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -27,6 +27,13 @@ constexpr int RS_REQUEST_FEED = 1;
 constexpr int RS_HTTP_TIMEOUT_SEC = 10;
 constexpr int RS_LABEL_FONT_SIZE = 9;
 constexpr double RS_LABEL_HEIGHT_PX = 14.0;
+constexpr int RS_STATS_HEADER_PTR_KEY = 1;
+constexpr int RS_HEADER_OFFSET_X = 8;
+constexpr int RS_HEADER_OFFSET_Y = 24;
+constexpr int RS_HEADER_PAD_X = 8;
+constexpr int RS_HEADER_PAD_Y = 5;
+constexpr int RS_HEADER_LINE_GAP = 3;
+constexpr int RS_HEADER_FONT_SIZE = 10;
 
 // Subgraph indices: translucent fill pairs come first so VWAP and band lines
 // draw cleanly on top of the shaded regions.
@@ -571,28 +578,99 @@ std::string FormatMetric(const std::string& value)
     return text;
 }
 
+std::string FormatFixedTwoDecimals(const std::string& value)
+{
+    char* end = nullptr;
+    const double parsed = std::strtod(value.c_str(), &end);
+    if (end == value.c_str())
+        return value;
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%.2f", parsed);
+    return std::string(buffer);
+}
+
+std::string FormatSignedOneDecimal(const std::string& value)
+{
+    char* end = nullptr;
+    const double parsed = std::strtod(value.c_str(), &end);
+    if (end == value.c_str())
+        return value;
+    const double normalized = std::fabs(parsed) < 0.05 ? 0.0 : parsed;
+    char buffer[32] = {};
+    std::snprintf(buffer, sizeof(buffer), "%+.1f", normalized);
+    return std::string(buffer);
+}
+
+COLORREF LiftColorTowardWhite(COLORREF color, double factor)
+{
+    const int r = static_cast<int>(GetRValue(color));
+    const int g = static_cast<int>(GetGValue(color));
+    const int b = static_cast<int>(GetBValue(color));
+    const int liftedR = r + static_cast<int>(std::lround((255 - r) * factor));
+    const int liftedG = g + static_cast<int>(std::lround((255 - g) * factor));
+    const int liftedB = b + static_cast<int>(std::lround((255 - b) * factor));
+    return RGB(
+        ClampPercent(liftedR, 0, 255),
+        ClampPercent(liftedG, 0, 255),
+        ClampPercent(liftedB, 0, 255));
+}
+
+struct RsStats
+{
+    std::string map;
+    std::string dd;
+    std::string ri;
+    std::string res;
+    std::string wres;
+    std::string mres;
+
+    bool Empty() const
+    {
+        return map.empty() && dd.empty() && ri.empty() && res.empty() && wres.empty() && mres.empty();
+    }
+
+    void Clear()
+    {
+        map.clear();
+        dd.clear();
+        ri.clear();
+        res.clear();
+        wres.clear();
+        mres.clear();
+    }
+};
+
+struct HeaderSegment
+{
+    std::string text;
+    COLORREF color = RGB(255, 255, 255);
+    bool bold = false;
+};
+
+struct StatsHeaderState
+{
+    RsStats stats;
+    bool visible = false;
+    std::string fontFace = "Arial";
+    std::vector<HeaderSegment> line1;
+    std::vector<HeaderSegment> line2;
+};
+
 void AssignStat(const std::string& name, const std::string& value, std::string& dd, std::string& ri, std::string& res, std::string& mres, std::string& wres, std::string& map)
 {
     const std::string upper = Upper(name);
     if (upper == "MAP" || upper == "MAPCODE")
         map = value;
     else if (upper == "DD")
-        dd = FormatMetric(value);
+        dd = FormatFixedTwoDecimals(value);
     else if (upper == "RI" || upper == "RISKINTERVAL" || upper == "RISK INTERVAL")
         ri = FormatMetric(value);
     else if (upper == "RES")
-        res = FormatMetric(value);
+        res = FormatSignedOneDecimal(value);
     else if (upper == "MRES")
-        mres = FormatMetric(value);
+        mres = FormatSignedOneDecimal(value);
     else if (upper == "WRES")
-        wres = FormatMetric(value);
-}
-
-std::string AppendStatText(const std::string& text, const char* name, const std::string& value)
-{
-    if (value.empty())
-        return text;
-    return text.empty() ? std::string(name) + " " + value : text + "  " + name + " " + value;
+        wres = FormatSignedOneDecimal(value);
 }
 
 std::string DisplaySymbol(const char* input)
@@ -601,36 +679,223 @@ std::string DisplaySymbol(const char* input)
     return upper.find("NQ") != std::string::npos ? "NQ" : "ES";
 }
 
-SCString FormatStatsText(const std::vector<std::string>& rows, const char* symbol)
+RsStats ParseStats(const std::vector<std::string>& rows)
 {
-    std::string dd;
-    std::string ri;
-    std::string res;
-    std::string mres;
-    std::string wres;
-    std::string map;
+    RsStats stats;
     for (const std::string& row : rows)
     {
         const std::vector<std::string> fields = SplitRow(row);
         if (fields.size() >= 2)
-            AssignStat(fields[0], fields[1], dd, ri, res, mres, wres, map);
+            AssignStat(fields[0], fields[1], stats.dd, stats.ri, stats.res, stats.mres, stats.wres, stats.map);
+    }
+    return stats;
+}
+
+void AppendHeaderPair(
+    std::vector<HeaderSegment>& line,
+    const char* key,
+    const std::string& value,
+    COLORREF keyColor,
+    COLORREF valueColor,
+    bool valueBold,
+    const char* separator)
+{
+    if (value.empty())
+        return;
+    if (!line.empty() && separator != nullptr && separator[0] != '\0')
+        line.push_back({ separator, keyColor, false });
+    line.push_back({ std::string(key) + " ", keyColor, false });
+    line.push_back({ value, valueColor, valueBold });
+}
+
+void BuildStatsHeaderLines(
+    StatsHeaderState& state,
+    const char* symbol,
+    bool stale,
+    const DisplayColors& colors)
+{
+    state.line1.clear();
+    state.line2.clear();
+    if (state.stats.Empty())
+    {
+        state.visible = false;
+        return;
     }
 
-    std::string values;
-    values = AppendStatText(values, "DD", dd);
-    values = AppendStatText(values, "RI", ri);
-    values = AppendStatText(values, "Res", res);
-    values = AppendStatText(values, "MRes", mres);
-    values = AppendStatText(values, "WRes", wres);
-    if (map.empty() && values.empty())
-        return "";
+    const COLORREF labelColor = RGB(142, 153, 168);
+    const COLORREF staleBadgeColor = RGB(255, 152, 0);
+    const COLORREF staleValueColor = RGB(120, 128, 140);
+    const bool valueBold = !stale;
 
-    std::string text = "RS Levels " + DisplaySymbol(symbol);
-    if (!map.empty())
-        text += "  Map " + map;
-    if (!values.empty())
-        text += "\n" + values;
-    return text.c_str();
+    const COLORREF whiteValueColor = stale ? staleValueColor : colors.openClose;
+    const COLORREF ddValueColor = stale ? staleValueColor : colors.dd;
+    const COLORREF mresValueColor = stale ? staleValueColor : colors.mhp;
+    const COLORREF wresValueColor = stale ? staleValueColor : LiftColorTowardWhite(colors.hp, 0.3);
+
+    // Windows-1252 0xB7 is the middle dot glyph in Sierra Chart's ANSI GDI text output.
+    state.line1.push_back({ DisplaySymbol(symbol) + " \xB7", labelColor, false });
+    if (stale)
+    {
+        state.line1.push_back({ " ", labelColor, false });
+        state.line1.push_back({ "STALE", staleBadgeColor, true });
+    }
+
+    bool firstLine1Pair = true;
+    auto appendLine1 = [&](const char* key, const std::string& value, COLORREF valueColor) {
+        if (value.empty())
+            return;
+        const char* sep = firstLine1Pair ? (stale ? "  " : " ") : "   ";
+        firstLine1Pair = false;
+        AppendHeaderPair(state.line1, key, value, labelColor, valueColor, valueBold, sep);
+    };
+
+    appendLine1("Map", state.stats.map, whiteValueColor);
+    appendLine1("DD", state.stats.dd, ddValueColor);
+    appendLine1("RI", state.stats.ri, whiteValueColor);
+
+    AppendHeaderPair(state.line2, "Res", state.stats.res, labelColor, whiteValueColor, valueBold, "   ");
+    AppendHeaderPair(state.line2, "WRes", state.stats.wres, labelColor, wresValueColor, valueBold, "   ");
+    AppendHeaderPair(state.line2, "MRes", state.stats.mres, labelColor, mresValueColor, valueBold, "   ");
+
+    state.visible = true;
+}
+
+void SCDLLCALL DrawStatsHeaderGDI(HWND WindowHandle, HDC DeviceContext, SCStudyInterfaceRef sc)
+{
+    (void)WindowHandle;
+    (void)DeviceContext;
+
+    const StatsHeaderState* state = reinterpret_cast<const StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
+    if (state == nullptr || !state->visible || state->line1.empty())
+        return;
+
+    if (sc.Graphics.FillRectangleWithColor == nullptr ||
+        sc.Graphics.DrawTextAt == nullptr ||
+        sc.Graphics.GetTextSizeWithFont == nullptr ||
+        sc.Graphics.SetTextFont == nullptr ||
+        sc.Graphics.SetTextColor == nullptr ||
+        sc.Graphics.SetBackgroundMode == nullptr ||
+        sc.Graphics.SetTextAlign == nullptr)
+    {
+        return;
+    }
+
+    n_ACSIL::s_GraphicsFont normalFont;
+    normalFont.m_FaceName = state->fontFace.empty() ? "Arial" : state->fontFace.c_str();
+    normalFont.m_Height = RS_HEADER_FONT_SIZE;
+    normalFont.m_Weight = FW_NORMAL;
+
+    n_ACSIL::s_GraphicsFont boldFont = normalFont;
+    boldFont.m_Weight = FW_BOLD;
+
+    auto measureLine = [&](const std::vector<HeaderSegment>& line, std::vector<int>& widths, int& lineWidth, int& lineHeight) {
+        widths.clear();
+        widths.reserve(line.size());
+        lineWidth = 0;
+        lineHeight = 0;
+        for (const HeaderSegment& segment : line)
+        {
+            n_ACSIL::s_GraphicsSize sz;
+            const SCString text(segment.text.c_str());
+            sc.Graphics.GetTextSizeWithFont(text, segment.bold ? boldFont : normalFont, sz);
+            widths.push_back(sz.Width);
+            lineWidth += sz.Width;
+            if (sz.Height > lineHeight)
+                lineHeight = sz.Height;
+        }
+    };
+
+    std::vector<int> line1Widths;
+    std::vector<int> line2Widths;
+    int line1Width = 0;
+    int line1Height = 0;
+    int line2Width = 0;
+    int line2Height = 0;
+
+    measureLine(state->line1, line1Widths, line1Width, line1Height);
+    if (!state->line2.empty())
+        measureLine(state->line2, line2Widths, line2Width, line2Height);
+
+    if (line1Height <= 0)
+        line1Height = 14;
+    if (!state->line2.empty() && line2Height <= 0)
+        line2Height = line1Height;
+
+    const int contentWidth = line1Width > line2Width ? line1Width : line2Width;
+    const int contentHeight = state->line2.empty()
+        ? line1Height
+        : (line1Height + RS_HEADER_LINE_GAP + line2Height);
+
+    const int boxLeft = sc.StudyRegionLeftCoordinate + RS_HEADER_OFFSET_X;
+    const int boxTop = sc.StudyRegionTopCoordinate + RS_HEADER_OFFSET_Y;
+
+    n_ACSIL::s_GraphicsRectangle boxRect;
+    boxRect.Left = boxLeft;
+    boxRect.Top = boxTop;
+    boxRect.Right = boxLeft + RS_HEADER_PAD_X * 2 + contentWidth;
+    boxRect.Bottom = boxTop + RS_HEADER_PAD_Y * 2 + contentHeight;
+
+    n_ACSIL::s_GraphicsColor bgColor;
+    bgColor.SetRGB(16, 20, 26);
+    sc.Graphics.FillRectangleWithColor(boxRect, bgColor);
+
+    sc.Graphics.SetBackgroundMode(TRANSPARENT);
+    sc.Graphics.SetTextAlign(TA_LEFT | TA_TOP | TA_NOUPDATECP);
+
+    auto paintLine = [&](const std::vector<HeaderSegment>& line, const std::vector<int>& widths, int startX, int y) {
+        int cursorX = startX;
+        for (size_t i = 0; i < line.size(); ++i)
+        {
+            const HeaderSegment& segment = line[i];
+            n_ACSIL::s_GraphicsColor textColor;
+            textColor.SetColorValue(segment.color);
+            sc.Graphics.SetTextFont(segment.bold ? boldFont : normalFont);
+            sc.Graphics.SetTextColor(textColor);
+            sc.Graphics.DrawTextAt(SCString(segment.text.c_str()), cursorX, y);
+            cursorX += widths[i];
+        }
+    };
+
+    const int textLeft = boxLeft + RS_HEADER_PAD_X;
+    const int line1Top = boxTop + RS_HEADER_PAD_Y;
+    paintLine(state->line1, line1Widths, textLeft, line1Top);
+
+    if (!state->line2.empty())
+    {
+        const int line2Top = line1Top + line1Height + RS_HEADER_LINE_GAP;
+        paintLine(state->line2, line2Widths, textLeft, line2Top);
+    }
+
+    if (sc.Graphics.ResetTextFont != nullptr)
+        sc.Graphics.ResetTextFont();
+    if (sc.Graphics.ResetTextColor != nullptr)
+        sc.Graphics.ResetTextColor();
+    if (sc.Graphics.ResetBackgroundMode != nullptr)
+        sc.Graphics.ResetBackgroundMode();
+    if (sc.Graphics.ResetTextAlign != nullptr)
+        sc.Graphics.ResetTextAlign();
+}
+
+StatsHeaderState* GetStatsHeaderState(SCStudyInterfaceRef sc, bool createIfMissing)
+{
+    StatsHeaderState* state = reinterpret_cast<StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
+    if (state == nullptr && createIfMissing)
+    {
+        state = new StatsHeaderState();
+        sc.SetPersistentPointer(RS_STATS_HEADER_PTR_KEY, state);
+    }
+    return state;
+}
+
+void FreeStatsHeaderState(SCStudyInterfaceRef sc)
+{
+    StatsHeaderState* state = reinterpret_cast<StatsHeaderState*>(sc.GetPersistentPointer(RS_STATS_HEADER_PTR_KEY));
+    if (state != nullptr)
+    {
+        delete state;
+        sc.SetPersistentPointer(RS_STATS_HEADER_PTR_KEY, nullptr);
+    }
+    sc.p_GDIFunction = nullptr;
 }
 
 std::string FindFeedSourceState(const std::vector<std::string>& rows)
@@ -673,9 +938,41 @@ void DrawStatus(SCStudyInterfaceRef sc, const char* text, COLORREF color)
     DrawStationaryText(sc, RS_STATUS_LINE, text, color, 5, 5, 10);
 }
 
-void DrawStats(SCStudyInterfaceRef sc, const char* text)
+void DrawStats(SCStudyInterfaceRef sc, bool show, const char* symbol, bool stale, const DisplayColors& colors)
 {
-    DrawStationaryText(sc, RS_STATS_LINE, text, RGB(255, 255, 255), 5, 92, 10);
+    // Remove any legacy single-text stats drawing from older builds.
+    sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_STATS_LINE);
+
+    if (!show)
+    {
+        StatsHeaderState* state = GetStatsHeaderState(sc, false);
+        if (state != nullptr)
+        {
+            state->visible = false;
+            state->line1.clear();
+            state->line2.clear();
+        }
+        sc.p_GDIFunction = nullptr;
+        return;
+    }
+
+    StatsHeaderState* state = GetStatsHeaderState(sc, false);
+    if (state == nullptr || state->stats.Empty())
+    {
+        if (state != nullptr)
+        {
+            state->visible = false;
+            state->line1.clear();
+            state->line2.clear();
+        }
+        sc.p_GDIFunction = nullptr;
+        return;
+    }
+
+    const SCString chartFont = sc.GetChartTextFontFaceName();
+    state->fontFace = chartFont.GetLength() > 0 ? chartFont.GetChars() : "Arial";
+    BuildStatsHeaderLines(*state, symbol, stale, colors);
+    sc.p_GDIFunction = state->visible ? DrawStatsHeaderGDI : nullptr;
 }
 
 void DrawDebug(SCStudyInterfaceRef sc, const char* text, bool show)
@@ -1284,6 +1581,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
 
     // Appended at the end to preserve saved input indices on existing charts
     SCInputRef StackOverlappingLabels = sc.Input[43];
+    SCInputRef ShowStatsHeader = sc.Input[44];
 
     SCSubgraphRef UpperFillTop = sc.Subgraph[SG_UPPER_FILL_TOP];
     SCSubgraphRef UpperFillBottom = sc.Subgraph[SG_UPPER_FILL_BOTTOM];
@@ -1453,6 +1751,9 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         StackOverlappingLabels.Name = "Stack overlapping labels";
         StackOverlappingLabels.SetYesNo(1);
 
+        ShowStatsHeader.Name = "Show stats header";
+        ShowStatsHeader.SetYesNo(1);
+
         // Fill-pair subgraphs must be named so Sierra Chart plots them.
         UpperFillTop.Name = "VARIS Upper Fill Top";
         UpperFillTop.DrawStyle = DRAWSTYLE_TRANSPARENT_FILL_TOP;
@@ -1523,6 +1824,12 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         return;
     }
 
+    if (sc.LastCallToFunction)
+    {
+        FreeStatsHeaderState(sc);
+        return;
+    }
+
     int& requestState = sc.GetPersistentInt(1);
     int& lastRequestSeconds = sc.GetPersistentInt(2);
     int& lastFeedSeconds = sc.GetPersistentInt(3);
@@ -1533,7 +1840,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
     double& lastLabelPricePerPixel = sc.GetPersistentDouble(2);
     double& lastReferencePrice = sc.GetPersistentDouble(3);
     SCString& sourceState = sc.GetPersistentSCString(1);
-    SCString& statsText = sc.GetPersistentSCString(2);
+    // Persistent SCString 2 previously stored single-text stats; leave the slot unused.
     SCString& lastIssue = sc.GetPersistentSCString(3);
     SCString& lastResolvedSymbol = sc.GetPersistentSCString(4);
     SCString& lastRequestPath = sc.GetPersistentSCString(5);
@@ -1573,12 +1880,18 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         lastLabelConfig = -1;
         requestState = RS_REQUEST_NONE;
         sourceState = "unknown";
-        statsText = "";
         lastIssue = "";
         lastRequestPath = "";
         lastFeedDebug = "";
         lastFeedBody = "";
         sc.HTTPResponse = "";
+        if (StatsHeaderState* headerState = GetStatsHeaderState(sc, false))
+        {
+            headerState->stats.Clear();
+            headerState->visible = false;
+            headerState->line1.clear();
+            headerState->line2.clear();
+        }
         DeleteUnusedDrawings(sc, 0, 0);
         DeleteUnusedLabels(sc, 0);
         lastResolvedSymbol = requestSymbol;
@@ -1643,7 +1956,8 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         lastLabelPricePerPixel = pricePerPixel;
         lastLabelConfig = labelConfig;
 
-        statsText = FormatStatsText(rows, requestSymbol.GetChars());
+        if (StatsHeaderState* headerState = GetStatsHeaderState(sc, true))
+            headerState->stats = ParseStats(rows);
 
         const double nextRi = FindRiskInterval(rows);
         const bool hasRiskInterval = nextRi > 0.0;
@@ -1829,6 +2143,11 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         }
     }
 
+    const bool isFeedStale = lastFeedSeconds > 0 &&
+        (lastIssue.GetLength() > 0 ||
+         ElapsedSecondsOfDay(lastFeedSeconds, nowSeconds) > staleSeconds ||
+         sourceState == "stale");
+
     if (ShowStatus.GetYesNo() != 0)
     {
         const std::string displaySym = DisplaySymbol(requestSymbol.GetChars());
@@ -1873,14 +2192,14 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
             }
             else
             {
-                statusColor = RGB(76, 175, 80);
-                statusText.Format("RS Levels live %s (%d rows, API RI %.2f)", displaySym.c_str(), lastLevelCount, riskInterval);
+                // Hide bottom-left status line while healthy live with API RI.
+                statusText = "";
             }
         }
         else
         {
-            statusColor = RGB(76, 175, 80);
-            statusText.Format("RS Levels live %s (%s, %d rows)", displaySym.c_str(), sourceState.GetLength() ? sourceState.GetChars() : "unknown", lastLevelCount);
+            // Hide bottom-left status line while healthy live.
+            statusText = "";
         }
         DrawStatus(sc, statusText.GetChars(), statusColor);
     }
@@ -1889,7 +2208,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_STATUS_LINE);
     }
 
-    DrawStats(sc, statsText.GetChars());
+    DrawStats(sc, ShowStatsHeader.GetYesNo() != 0, requestSymbol.GetChars(), isFeedStale, colors);
 
     std::string debugLine;
     if (lastFeedDebug.GetLength())
