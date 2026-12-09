@@ -14,7 +14,7 @@ SCDLLName("RS Levels")
 
 namespace
 {
-constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.3";
+constexpr const char* RS_SIERRA_BUILD = "rs-levels-sierra-2026-12-08.4";
 constexpr int RS_MAX_LEVELS = 500;
 constexpr int RS_LINE_BASE = 730000;
 constexpr int RS_LABEL_BASE = 731000;
@@ -818,12 +818,13 @@ struct StackedLabel
 };
 
 // Label merge priority (higher value wins color and appears first when levels share a price):
-// HP > MHP > DD > Open/Close > Red Line > Yellow Line > CAT > Reference > Other > Zones.
+// MHP > HP > DD > Open/Close > Red Line > Yellow Line > CAT > Reference > Other > Zones.
+// MHP outranks HP because it is the stronger pivot when both sit at the same price.
 int LabelPriority(const RsLevel& level)
 {
-    if (level.kind == "hp")
-        return 100;
     if (level.kind == "mhp")
+        return 100;
+    if (level.kind == "hp")
         return 95;
     if (level.kind == "dd-band")
         return 90;
@@ -1047,10 +1048,27 @@ void DeleteUnusedLabels(SCStudyInterfaceRef sc, int usedLabelCount)
         sc.DeleteACSChartDrawing(sc.ChartNumber, TOOL_DELETE_CHARTDRAWING, RS_LABEL_BASE + i);
 }
 
-void DrawLevelLine(SCStudyInterfaceRef sc, const RsLevel& level, int index, int lineWidth, const DisplayColors& colors)
+// Lines that share a price (within half a tick) all take the color of the
+// highest-priority level there, so the stronger pivot is what shows on the chart
+// regardless of which line is drawn last.
+COLORREF SharedPriceLineColor(const std::vector<RsLevel>& levels, int index, double tick, const DisplayColors& colors)
+{
+    const double halfTick = (tick > 0.0 ? tick : 0.01) * 0.5;
+    const RsLevel& level = levels[index];
+    int bestIndex = index;
+    for (int i = 0; i < static_cast<int>(levels.size()); ++i)
+    {
+        if (std::fabs(levels[i].price - level.price) > halfTick)
+            continue;
+        if (LabelPriority(levels[i]) > LabelPriority(levels[bestIndex]))
+            bestIndex = i;
+    }
+    return LevelColor(levels[bestIndex], colors);
+}
+
+void DrawLevelLine(SCStudyInterfaceRef sc, const RsLevel& level, int index, int lineWidth, COLORREF color)
 {
     const int lineNumber = RS_LINE_BASE + index;
-    const COLORREF color = LevelColor(level, colors);
     const int endIndex = AtLeast(0, sc.ArraySize - 1);
 
     s_UseTool lineTool;
@@ -1671,7 +1689,7 @@ SCSFExport scsf_RSLevels(SCStudyInterfaceRef sc)
         const std::vector<RsLevel> levels = ParseLevelsRows(rows);
         const int zoneCount = DrawZoneFills(sc, levels, ShowZoneFills.GetYesNo() != 0, ZoneFillOpacity.GetInt(), colors);
         for (int i = 0; i < static_cast<int>(levels.size()); ++i)
-            DrawLevelLine(sc, levels[i], i, LineWidth.GetInt(), colors);
+            DrawLevelLine(sc, levels[i], i, LineWidth.GetInt(), SharedPriceLineColor(levels, i, tick, colors));
         DeleteUnusedDrawings(sc, static_cast<int>(levels.size()), zoneCount);
 
         const double referencePrice = levels.empty() ? 0.0 : levels[levels.size() / 2].price;
