@@ -55,7 +55,7 @@ The payload shape is `RSLEVELS|2|generatedAt|symbol|capturedAt|name,price,kind;.
 
 ## VARIS Zone Levels
 
-The `VARIS Zones` settings group has three editable positive RI multipliers, defaulting to `0.5`, `1`, and `2`. Each level draws an upper and lower band at `VWAP +/- RI * multiplier`. For example, with RI `40`, defaults place bands `20`, `40`, and `80` points from VWAP; changing Level 1 to `0.75` moves its bands to `30` points from VWAP. Band visibility, colors, widths, and fills can be set independently; fill transparency is set in each fill's color picker.
+The `VARIS Zones` settings group has three editable positive RI multipliers, defaulting to `0.5`, `1`, and `2`. Each level draws an upper and lower band at `VWAP +/- RI * multiplier`. For example, with RI `40`, defaults place bands `20`, `40`, and `80` points from VWAP; changing Level 1 to `0.75` moves its bands to `30` points from VWAP. Band visibility, colors, widths, and fills can be set independently; fill transparency is set in each fill's color picker. Each level fill spans from its band to the nearest visible inner band, or to VWAP when no inner band is shown, so turning on Fill 2 shades only the area between Level 1 and Level 2.
 
 VARIS Zones draw on ES/MES and NQ/MNQ charts, or on any chart whose payload section carries `RI`. Stock charts without `RI` skip them. When no pasted `RI` is available on a futures chart, the bands use `Manual RI (points)`. VARIS values appear in the Data Window but stay out of the chart status line.
 

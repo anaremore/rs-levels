@@ -27,6 +27,8 @@ namespace RSLevelsQuantower
         private int currentSessionKey = int.MinValue;
         private TimeZoneInfo easternTime;
 
+        private const int VwapAnchorLine = 7;
+
         public VARISZonesQuantower()
         {
             this.Name = "VARIS Zones Quantower";
@@ -41,6 +43,9 @@ namespace RSLevelsQuantower
             this.AddLineSeries("Lower Level 2", Color.Gray, 1, LineStyle.Solid);
             this.AddLineSeries("Upper Level 3", Color.Gray, 1, LineStyle.Solid);
             this.AddLineSeries("Lower Level 3", Color.Gray, 1, LineStyle.Solid);
+            // Invisible VWAP copy used only as a fill edge, so fills still anchor
+            // on VWAP when the VWAP line itself is hidden. Appended to keep indices.
+            this.AddLineSeries("VWAP Fill Anchor", Color.Transparent, 1, LineStyle.Solid);
         }
 
         [InputParameter("Service URL", 0)]
@@ -236,18 +241,25 @@ namespace RSLevelsQuantower
             this.SetValue(ShowFullRiskBands ? vwap - level2 : double.NaN, 4);
             this.SetValue(ShowLevel3RiskBands ? vwap + level3 : double.NaN, 5);
             this.SetValue(ShowLevel3RiskBands ? vwap - level3 : double.NaN, 6);
+            this.SetValue(vwap, VwapAnchorLine);
 
             if (ShowFills)
             {
                 int alpha = Math.Max(0, Math.Min(128, (int)Math.Round(255 * Math.Max(0, Math.Min(50, FillOpacity)) / 100.0)));
                 Color level1Fill = Color.FromArgb(alpha, 255, 255, 255);
                 Color outerFill = Color.FromArgb(Math.Max(0, alpha / 2), 0, 0, 0);
-                this.BeginCloud(0, 1, level1Fill);
-                this.BeginCloud(0, 2, level1Fill);
-                this.BeginCloud(0, 3, outerFill);
-                this.BeginCloud(0, 4, outerFill);
-                this.BeginCloud(0, 5, outerFill);
-                this.BeginCloud(0, 6, outerFill);
+                // Each fill spans from its band to the nearest visible band inside
+                // it, or to VWAP when no inner band is shown, so fills never stack.
+                int upperInner2 = ShowHalfRiskBands ? 1 : VwapAnchorLine;
+                int lowerInner2 = ShowHalfRiskBands ? 2 : VwapAnchorLine;
+                int upperInner3 = ShowFullRiskBands ? 3 : upperInner2;
+                int lowerInner3 = ShowFullRiskBands ? 4 : lowerInner2;
+                this.BeginCloud(VwapAnchorLine, 1, level1Fill);
+                this.BeginCloud(VwapAnchorLine, 2, level1Fill);
+                this.BeginCloud(upperInner2, 3, outerFill);
+                this.BeginCloud(lowerInner2, 4, outerFill);
+                this.BeginCloud(upperInner3, 5, outerFill);
+                this.BeginCloud(lowerInner3, 6, outerFill);
             }
         }
 
