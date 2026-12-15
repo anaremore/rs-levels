@@ -90,4 +90,4 @@ For Chrome/Chromium development or manual installation, unzip the first artifact
 
 ## Platform Plugins
 
-Plugins are display-only and will consume the read-only API. TradingView is handled differently because Pine scripts cannot call arbitrary localhost HTTP; use the [published RS Levels indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/) and see [TradingView](tradingview.md).
+Plugins are display-only and will consume the read-only API. TradingView is handled differently because Pine scripts cannot call arbitrary localhost HTTP; use the [published RS Levels indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/) and see [TradingView](tradingview.md).

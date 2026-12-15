@@ -59,7 +59,7 @@ The extension copy path uses its session-captured `RSLEVELS|2` data and continue
 
 TradingView Pine scripts run inside TradingView's Pine environment. The official Pine documentation lists `request.*` data sources such as other symbols, financial/economic data, footprint data, and Pine Seeds via GitHub; it does not provide arbitrary HTTP calls to localhost. The TradingView path is therefore:
 
-- the published [RS Levels TradingView indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/), with its display-only Pine source checked into `plugins/tradingview/`
+- the published [RS Levels TradingView indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/), with its display-only Pine source checked into `plugins/tradingview/`
 - the implemented `/tradingview` local-service endpoint and extension button to copy an all-symbol `RSLEVELS|2` payload
 - the implemented `/tradingview/:symbol` export for selected-symbol users and tooling
 - an indicator input where the short payload can be pasted and drawn

@@ -91,13 +91,13 @@ Key features:
 • Keep data local by default with the optional RS Levels service
 • With the optional RS Levels service, keep a local history of the Resilience and Arb studies from 1-minute ES and NQ charts
 
-TradingView integration is simple: add the RS Levels indicator (v2026.11.15.1 or later) to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, select one chart, click “Copy Thinkorswim study,” and replace the source of a custom study.
+TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, select one chart, click “Copy Thinkorswim study,” and replace the source of a custom study.
 
 Capture runs automatically on the Rocket Scooter hosts declared during installation. The extension does not read cookies, passwords, authorization headers, or unrelated form inputs, and captured data is not sent to the extension developer.
 
 Requirements:
 • Your own Rocket Scooter access
-• For TradingView, the RS Levels indicator (v2026.11.15.1 or later): https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/
+• For TradingView, the RS Levels indicator: https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/
 • For other platforms, an RS Levels platform integration
 
 RS Levels Capture provides display-data transport only. It does not provide trading advice, recommendations, order entry, or broker automation.

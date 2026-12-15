@@ -2,14 +2,14 @@
 
 Display-only Pine indicator for RS Levels.
 
-The RS Levels indicator is published at [TradingView](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/). This directory contains its source, which also draws VARIS Zones.
+The RS Levels indicator is published at [TradingView](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/). This directory contains its source, which also draws VARIS Zones.
 
 For the shortest extension-plus-indicator setup, see [TradingView quickstart](../../docs/tradingview-quickstart.md).
 
 TradingView Pine scripts cannot poll the local API directly. The RS Levels extension can hand the compact payload to the visible settings field, while copy/paste remains the fallback:
 
 1. Capture Rocket Scooter levels with the browser extension or another approved local capture client.
-2. Add the [published RS Levels indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/) to a TradingView chart, or paste `rs-levels.pine` into Pine Editor for development.
+2. Add the [published RS Levels indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/) to a TradingView chart, or paste `rs-levels.pine` into Pine Editor for development.
 3. Use `Send to TradingView` in the extension popup, approve the exact site permission on first use, and open indicator settings within 45 seconds if needed.
 4. Review `RS Levels Payload` and click `OK` yourself. Or use `Copy payload instead` and paste manually; the local service also exposes text at `http://127.0.0.1:8765/tradingview`.
 
