@@ -25,7 +25,7 @@ VARIS Zones draws:
 - VWAP from the current 18:00 ET futures session reset.
 - Three configurable upper/lower band pairs at `VWAP +/- RI * multiplier`.
 - Level 1 defaults to `0.5` RI, Level 2 to `1` RI, and Level 3 to `2` RI.
-- Optional fills between VWAP and each band.
+- Optional fills for each level, from that band to the nearest visible band inside it (or VWAP when none is shown), so level fills never stack on each other.
 
 The default visual controls follow the original script shape: separate visibility toggles and line colors/widths for the VWAP and each band, plus a toggle and color for each level fill. On TradingView, fill transparency is set in each fill's color picker.
 

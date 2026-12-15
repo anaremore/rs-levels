@@ -244,7 +244,13 @@ for (const line of valueInputLines) {
   assert.match(line, /display = display\.none/, `value inputs stay out of the chart status line: ${line}`);
 }
 assert.doesNotMatch(pine, /input\.(?:bool|color)\([^\r\n]*display = display\.(?:all|status_line)/);
-const plotLines = sourceLines.filter((line) => /\bplot\(/.test(line));
+const allPlotLines = sourceLines.filter((line) => /\bplot\(/.test(line));
+const anchorPlotLines = allPlotLines.filter((line) => /title = "VARIS Fill Anchor /.test(line));
+assert.equal(anchorPlotLines.length, 5, 'five hidden fill-anchor plots');
+for (const line of anchorPlotLines) {
+  assert.match(line, /display = display\.none, editable = false\)$/, `fill anchors stay hidden: ${line}`);
+}
+const plotLines = allPlotLines.filter((line) => !anchorPlotLines.includes(line));
 assert.equal(plotLines.length, 7, 'VARIS draws VWAP plus three upper/lower band pairs');
 for (const line of plotLines) {
   assert.match(line, /display = display\.all - display\.status_line\)$/, `plot values stay out of the chart status line: ${line}`);
@@ -267,8 +273,9 @@ const multiplierDefaults = [1, 2, 3].map((level) => {
   assert.match(pine, new RegExp(`showFill${level} = input\\.bool\\(true, "Fill ${level}", inline = "varisFill${level}", group = varisGroup\\)`));
   assert.match(pine, new RegExp(`upper${level}Plot = plot\\(varisVisible and showUpper${level} \\? varisUpper${level} : na`));
   assert.match(pine, new RegExp(`lower${level}Plot = plot\\(varisVisible and showLower${level} \\? varisLower${level} : na`));
-  assert.match(pine, new RegExp(`fill\\(vwapPlot, upper${level}Plot, color = showFill${level} and showUpper${level} \\? fill${level}Color : na`));
-  assert.match(pine, new RegExp(`fill\\(vwapPlot, lower${level}Plot, color = showFill${level} and showLower${level} \\? fill${level}Color : na`));
+  const inner = level === 1 ? { upper: 'anchorVwapPlot', lower: 'anchorVwapPlot' } : { upper: `anchorUpper${level}Plot`, lower: `anchorLower${level}Plot` };
+  assert.match(pine, new RegExp(`fill\\(${inner.upper}, upper${level}Plot, color = showFill${level} and showUpper${level} \\? fill${level}Color : na`));
+  assert.match(pine, new RegExp(`fill\\(${inner.lower}, lower${level}Plot, color = showFill${level} and showLower${level} \\? fill${level}Color : na`));
   return Number(setting[1]);
 });
 assert.deepEqual(multiplierDefaults, [0.5, 1, 2]);
@@ -295,6 +302,9 @@ assert.match(pine, /varisNewSession = hour\(time, "America\/New_York"\) == 18 an
 assert.match(pine, /varisCumTpv/);
 assert.match(pine, /varisVwap = varisCumVolume != 0 \? varisCumTpv \/ varisCumVolume : na/);
 assert.match(pine, /vwapPlot = plot\(varisVisible and showVwap \? varisVwap : na/);
+assert.doesNotMatch(pine, /fill\(vwapPlot,/, 'fills anchor on hidden plots, not the VWAP line');
+assert.match(pine, /varisAnchorUpper3 = varisVisible \? \(showUpper2 \? varisUpper2 : showUpper1 \? varisUpper1 : varisVwap\) : na/);
+assert.match(pine, /varisAnchorLower3 = varisVisible \? \(showLower2 \? varisLower2 : showLower1 \? varisLower1 : varisVwap\) : na/);
 
 // A `stat` row is display context whatever its name: `YL` (the yellow line's distance, points),
 // `RI` and the rest are never drawn, though `YL`/`RL`/`CAT` names would otherwise make lines.

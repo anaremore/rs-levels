@@ -29,7 +29,7 @@ The payload shape is `RSLEVELS|2|generatedAt|symbol|capturedAt|name,price,kind;.
 
 ## VARIS Zones
 
-The `VARIS Zones` settings group reads RI from the same payload and draws three configurable upper/lower band pairs around a session VWAP that resets at 18:00 ET. Set **Level 1 RI multiplier**, **Level 2 RI multiplier**, and **Level 3 RI multiplier** to positive values; defaults are `0.5`, `1`, and `2`. Each pair is drawn at `VWAP +/- RI * multiplier`. Each upper/lower line has its own visibility, color, and width; each level fill has its own visibility and color, with transparency set in the color picker. `Show VARIS zones` hides them all. They draw on ES/MES and NQ/MNQ charts, or wherever the payload section carries `RI`; stock charts without `RI` skip them.
+The `VARIS Zones` settings group reads RI from the same payload and draws three configurable upper/lower band pairs around a session VWAP that resets at 18:00 ET. Set **Level 1 RI multiplier**, **Level 2 RI multiplier**, and **Level 3 RI multiplier** to positive values; defaults are `0.5`, `1`, and `2`. Each pair is drawn at `VWAP +/- RI * multiplier`. Each upper/lower line has its own visibility, color, and width; each level fill has its own visibility and color, with transparency set in the color picker. Each fill spans from its band to the nearest visible inner band (or VWAP when none is shown), so fills never stack. `Show VARIS zones` hides them all. They draw on ES/MES and NQ/MNQ charts, or wherever the payload section carries `RI`; stock charts without `RI` skip them.
 
 ## Safety Boundary
 
