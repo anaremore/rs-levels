@@ -78,6 +78,11 @@ English
 ```text
 RS Levels Capture brings your Rocket Scooter levels into TradingView, Thinkorswim, and other supported charting platforms.
 
+Requirements:
+• Your own Rocket Scooter access
+• For TradingView, the RS Levels indicator: https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/
+• For other platforms, an RS Levels platform integration
+
 Use the same levels you already follow in Rocket Scooter without recreating them by hand on every chart. The extension detects supported Rocket Scooter charts and prepares the level data for your preferred RS Levels display.
 
 Key features:
@@ -94,11 +99,6 @@ Key features:
 TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, select one chart, click “Copy Thinkorswim study,” and replace the source of a custom study.
 
 Capture runs automatically on the Rocket Scooter hosts declared during installation. The extension does not read cookies, passwords, authorization headers, or unrelated form inputs, and captured data is not sent to the extension developer.
-
-Requirements:
-• Your own Rocket Scooter access
-• For TradingView, the RS Levels indicator: https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/
-• For other platforms, an RS Levels platform integration
 
 RS Levels Capture provides display-data transport only. It does not provide trading advice, recommendations, order entry, or broker automation.
 
