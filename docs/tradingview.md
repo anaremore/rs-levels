@@ -1,11 +1,11 @@
 # TradingView
 
-For the shortest TradingView-only setup, see [TradingView quickstart](tradingview-quickstart.md). It covers the browser extension plus the published [RS Levels TradingView indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/) without the direct-platform API/plugin details.
+For the shortest TradingView-only setup, see [TradingView quickstart](tradingview-quickstart.md). It covers the browser extension plus the published [RS Levels TradingView indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/) without the direct-platform API/plugin details.
 
 TradingView Pine scripts cannot poll the local API directly, so RS Levels transports a compact Pine payload either through an opt-in settings-field handoff or through explicit copy/paste.
 
 1. Capture Rocket Scooter levels with the browser extension.
-2. Add the [published RS Levels indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/) to a TradingView chart. For development, the source is `plugins/tradingview/rs-levels.pine`. VARIS Zones are built into the same indicator.
+2. Add the [published RS Levels indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/) to a TradingView chart. For development, the source is `plugins/tradingview/rs-levels.pine`. VARIS Zones are built into the same indicator.
 3. Choose a detected scope in the extension popup and click `Send to TradingView`.
 4. Approve the exact TradingView site permission on first use and choose a target if several TradingView chart tabs are open.
 5. Open the indicator settings within 45 seconds if they are not already visible.

@@ -6,7 +6,7 @@ Use this page to choose the shortest path for what you want to do.
 
 | Goal | Best first doc | What you need |
 | --- | --- | --- |
-| Show Rocket Scooter levels on TradingView | [TradingView quickstart](tradingview-quickstart.md) | Browser extension and the published [RS Levels TradingView indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/). |
+| Show Rocket Scooter levels on TradingView | [TradingView quickstart](tradingview-quickstart.md) | Browser extension and the published [RS Levels TradingView indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/). |
 | Show VARIS Zones on TradingView | [TradingView quickstart](tradingview-quickstart.md), then [VARIS Zones](varis-zones.md) | Same sent or copied payload; VARIS Zones are built into the RS Levels indicator. |
 | Show levels on Thinkorswim | [Browser extension setup](user-setup.md), then [Thinkorswim study](../plugins/thinkorswim/README.md) | Browser extension and a custom Thinkorswim chart study; the local API is optional. |
 | Use Sierra Chart, NinjaTrader, Quantower, or Bookmap | [Local API and extension setup](user-setup.md), then [Platform plugins](platform-plugins.md) | Local API, browser extension, and the platform-specific source file. |
@@ -33,7 +33,7 @@ Use this page to choose the shortest path for what you want to do.
 1. Load the browser extension.
 2. Open Rocket Scooter with the futures or stock charts you want to capture visible.
 3. Add any optional yellow, red, or CAT lines you want exported. `Dyn MHP` and `Dyn HP` are supplied automatically by Rocket Scooter.
-4. Add the [published RS Levels indicator](https://www.tradingview.com/script/leyC2uqL-RS-Levels-v2026-11-15-1/) to TradingView. For development, you can instead paste `plugins/tradingview/rs-levels.pine` into Pine Editor.
+4. Add the [published RS Levels indicator](https://www.tradingview.com/script/0GMBE4Pb-RS-Levels/) to TradingView. For development, you can instead paste `plugins/tradingview/rs-levels.pine` into Pine Editor.
 5. Click `Send to TradingView`, approve the exact site permission on first use, and choose a target if several chart tabs are open.
 6. Open indicator settings within 45 seconds if needed, review `RS Levels Payload`, and click `OK` yourself.
 7. Use `Copy payload instead` whenever you prefer manual paste.
