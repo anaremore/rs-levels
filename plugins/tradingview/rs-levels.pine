@@ -2,7 +2,7 @@
 // MIT License with the Commons Clause: free to use, modify, and share with this notice; not for sale.
 //@version=6
 // VARIS Zones concept credited to IAmTheLiquidity2.
-indicator("RS Levels v2026.11.15.1", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
+indicator("RS Levels v2026.12.14.1", overlay = true, max_lines_count = 500, max_labels_count = 500, max_boxes_count = 500)
 
 payload = input.string("", "RS Levels Payload", display = display.none)
 chartFamilyInput = input.string("Auto", "Chart family", options = ["Auto", "ES", "NQ"], display = display.none)
