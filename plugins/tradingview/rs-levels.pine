@@ -55,7 +55,7 @@ showLower1 = input.bool(true, "Lower 1", inline = "varisLower1", group = varisGr
 lower1Color = input.color(color.rgb(0, 0, 0), "", inline = "varisLower1", group = varisGroup)
 lower1Width = input.int(1, "", minval = 1, maxval = 5, inline = "varisLower1", group = varisGroup, display = display.none)
 showFill1 = input.bool(true, "Fill 1", inline = "varisFill1", group = varisGroup)
-fill1Color = input.color(color.new(color.rgb(255, 255, 255), 75), "", inline = "varisFill1", group = varisGroup)
+fill1Color = input.color(color.new(color.rgb(0, 0, 0), 100), "", inline = "varisFill1", group = varisGroup)
 level2Multiplier = input.float(1.0, "Level 2 RI multiplier", step = 0.25, minval = 0.001, group = varisGroup, display = display.none)
 showUpper2 = input.bool(true, "Upper 2", inline = "varisUpper2", group = varisGroup)
 upper2Color = input.color(color.rgb(0, 0, 0), "", inline = "varisUpper2", group = varisGroup)
@@ -64,7 +64,7 @@ showLower2 = input.bool(true, "Lower 2", inline = "varisLower2", group = varisGr
 lower2Color = input.color(color.rgb(0, 0, 0), "", inline = "varisLower2", group = varisGroup)
 lower2Width = input.int(1, "", minval = 1, maxval = 5, inline = "varisLower2", group = varisGroup, display = display.none)
 showFill2 = input.bool(true, "Fill 2", inline = "varisFill2", group = varisGroup)
-fill2Color = input.color(color.new(color.rgb(0, 0, 0), 90), "", inline = "varisFill2", group = varisGroup)
+fill2Color = input.color(color.new(color.rgb(255, 255, 255), 75), "", inline = "varisFill2", group = varisGroup)
 level3Multiplier = input.float(2.0, "Level 3 RI multiplier", step = 0.25, minval = 0.001, group = varisGroup, display = display.none)
 showUpper3 = input.bool(true, "Upper 3", inline = "varisUpper3", group = varisGroup)
 upper3Color = input.color(color.rgb(0, 0, 0), "", inline = "varisUpper3", group = varisGroup)
@@ -73,7 +73,7 @@ showLower3 = input.bool(true, "Lower 3", inline = "varisLower3", group = varisGr
 lower3Color = input.color(color.rgb(0, 0, 0), "", inline = "varisLower3", group = varisGroup)
 lower3Width = input.int(1, "", minval = 1, maxval = 5, inline = "varisLower3", group = varisGroup, display = display.none)
 showFill3 = input.bool(true, "Fill 3", inline = "varisFill3", group = varisGroup)
-fill3Color = input.color(color.new(color.rgb(0, 0, 0), 95), "", inline = "varisFill3", group = varisGroup)
+fill3Color = input.color(color.new(color.rgb(0, 0, 0), 100), "", inline = "varisFill3", group = varisGroup)
 
 statsPanelPosition() =>
     switch statsPanelPositionInput

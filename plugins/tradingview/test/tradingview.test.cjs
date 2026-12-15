@@ -279,9 +279,9 @@ const multiplierDefaults = [1, 2, 3].map((level) => {
   return Number(setting[1]);
 });
 assert.deepEqual(multiplierDefaults, [0.5, 1, 2]);
-assert.match(pine, /fill1Color = input\.color\(color\.new\(color\.rgb\(255, 255, 255\), 75\), ""/);
-assert.match(pine, /fill2Color = input\.color\(color\.new\(color\.rgb\(0, 0, 0\), 90\), ""/);
-assert.match(pine, /fill3Color = input\.color\(color\.new\(color\.rgb\(0, 0, 0\), 95\), ""/);
+assert.match(pine, /fill1Color = input\.color\(color\.new\(color\.rgb\(0, 0, 0\), 100\), ""/);
+assert.match(pine, /fill2Color = input\.color\(color\.new\(color\.rgb\(255, 255, 255\), 75\), ""/);
+assert.match(pine, /fill3Color = input\.color\(color\.new\(color\.rgb\(0, 0, 0\), 100\), ""/);
 
 function varisBandValues(varisRiskInterval, varisVwap, multipliers = multiplierDefaults) {
   const values = { varisRiskInterval, varisVwap };
