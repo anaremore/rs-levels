@@ -88,7 +88,7 @@ Use the same levels you already follow in Rocket Scooter without recreating them
 Key features:
 • Display Rocket Scooter levels directly on TradingView charts
 • Send levels to TradingView in a few clicks—no manual data entry
-• Copy a ready-to-paste Thinkorswim study for one selected chart, generated inside the extension with no extra software
+• Copy one ready-to-paste Thinkorswim study for all your charts, with VARIS Zones, generated inside the extension with no extra software
 • Automatically detect supported Rocket Scooter charts
 • Choose a specific chart or send all detected charts
 • Use the same captured levels with Sierra Chart, NinjaTrader, Quantower, Bookmap, and other RS Levels integrations
@@ -96,7 +96,7 @@ Key features:
 • Keep data local by default with the optional RS Levels service
 • With the optional RS Levels service, keep a local history of the Resilience and Arb studies from 1-minute ES and NQ charts
 
-TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, select one chart, click “Copy Thinkorswim study,” and replace the source of a custom study.
+TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, click “Copy Thinkorswim study” and replace the source of a custom study; each chart shows its own levels.
 
 Capture runs automatically on the Rocket Scooter hosts declared during installation. The extension does not read cookies, passwords, authorization headers, or unrelated form inputs, and captured data is not sent to the extension developer.
 
@@ -150,7 +150,7 @@ Runs the capture hook and display-only chart reader only on rocket.place and roc
 Required localhost host access
 
 ```text
-Connects to the optional RS Levels service on 127.0.0.1 or localhost to post captured display data, read health, status, and diagnostics, fetch a fallback TradingView payload, and open the local API documentation and plugin list. Thinkorswim source is generated inside the extension from the selected captured chart.
+Connects to the optional RS Levels service on 127.0.0.1 or localhost to post captured display data, read health, status, and diagnostics, fetch a fallback TradingView payload, and open the local API documentation and plugin list. Thinkorswim source is generated inside the extension from the captured charts.
 ```
 
 Optional `http://*/*` and `https://*/*` host access

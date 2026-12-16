@@ -124,12 +124,22 @@ const generatedNqStudy = sharedContext.RS_LEVELS.createThinkorswimStudy(bundlePa
   generatedAt: '2026-08-26T23:41:00.000Z'
 });
 assert.match(generatedNqStudy, /^# RS Levels for Thinkorswim/);
-assert.match(generatedNqStudy, /# Symbol: NQ/);
+assert.match(generatedNqStudy, /# Symbols: NQ\n/);
 assert.match(generatedNqStudy, /# Generated: 2026-08-26T23:41:00\.000Z/);
-assert.match(generatedNqStudy, /plot L001 = if showMHP then 30475 else Double\.NaN;/);
-assert.match(generatedNqStudy, /AddLabel\(showStats, "Map BLD"/);
+assert.match(generatedNqStudy, /plot L001 = if onNQ and showMHP then 30475 else Double\.NaN;/);
+assert.match(generatedNqStudy, /AddLabel\(showStats and onNQ, "Map BLD"/);
 assert.doesNotMatch(generatedNqStudy, /AddLabel\(showStats, "[^"]*(?:DD|Res|MRes|WRes)/);
-assert.throws(() => sharedContext.RS_LEVELS.createThinkorswimStudy(bundlePayload, 'ALL'), /No current chart levels/);
+const generatedAllStudy = sharedContext.RS_LEVELS.createThinkorswimStudy(bundlePayload, 'ALL');
+assert.match(generatedAllStudy, /# Symbols: ES, NQ\n/);
+assert.match(generatedAllStudy, /def onES = if chartFamily == chartFamily\.Auto then \(GetSymbol\(\) == "\/ES:XCME" or GetSymbol\(\) == "\/MES:XCME"\) else chartFamily == chartFamily\.ES;/);
+assert.match(generatedAllStudy, /def onNQ = if chartFamily == chartFamily\.Auto then \(GetSymbol\(\) == "\/NQ:XCME" or GetSymbol\(\) == "\/MNQ:XCME"\) else chartFamily == chartFamily\.NQ;/);
+assert.match(generatedAllStudy, /plot L\d{3} = if onES and /);
+assert.match(generatedAllStudy, /plot L\d{3} = if onNQ and /);
+assert.equal((generatedAllStudy.match(/^plot L\d{3} =/gm) || []).length, new Set(generatedAllStudy.match(/^plot L\d{3}/gm)).size, 'plot names stay unique across symbols');
+assert.throws(() => sharedContext.RS_LEVELS.createThinkorswimStudy(bundlePayload, 'SPY'), /No current SPY levels/);
+const stockStudy = sharedContext.RS_LEVELS.createThinkorswimStudy(stockPayload, 'ALL');
+assert.match(stockStudy, /def onNVDA = chartFamily == chartFamily\.Auto and GetSymbol\(\) == "NVDA";/);
+assert.match(stockStudy, /def varisSupported = no;/);
 const thinkorswimStudy = sharedContext.RS_LEVELS.cleanThinkorswimStudy('# RS Levels for Thinkorswim\n\ndeclare upper;\n\nplot L001 = 123.45;\n');
 assert.match(thinkorswimStudy, /^# RS Levels for Thinkorswim/);
 assert.ok(thinkorswimStudy.endsWith('\n'));
@@ -254,11 +264,11 @@ assert.match(sharedContext.RS_LEVELS.tradingViewPayloadFromSnapshot(localSnapsho
 const generatedEsStudy = sharedContext.RS_LEVELS.createThinkorswimStudy(localPayload, 'ES', {
   generatedAt: '2026-08-26T23:42:00.000Z'
 });
-assert.match(generatedEsStudy, /plot L001 = if showOpenClose then 7559 else Double\.NaN;/);
+assert.match(generatedEsStudy, /plot L001 = if onES and showOpenClose then 7559 else Double\.NaN;/);
 assert.match(generatedEsStudy, /\.SetStyle\(Curve\.SHORT_DASH\);/);
 assert.match(generatedEsStudy, /AddCloud\(L\d{3}, L\d{3}, CreateColor\(76, 175, 80\), CreateColor\(76, 175, 80\)\);/);
 assert.match(generatedEsStudy, /AddCloud\(L\d{3}, L\d{3}, CreateColor\(240, 98, 146\), CreateColor\(240, 98, 146\)\);/);
-assert.match(generatedEsStudy, /AddLabel\(showStats, "RI 68\.75 \| Map BLD"/);
+assert.match(generatedEsStudy, /AddLabel\(showStats and onES, "RI 68\.75 \| Map BLD"/);
 
 const mismatchedZoneSideSnapshot = sharedContext.RS_LEVELS.captureToTradingViewSnapshot({
   capturedAt: '2026-06-22T14:35:00.000Z',

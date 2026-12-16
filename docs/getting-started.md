@@ -20,7 +20,7 @@ Use this page to choose the shortest path for what you want to do.
 - RS Levels is display-only. It does not place orders, manage positions, read account data, or provide trading strategy.
 - The browser extension captures display data from Rocket Scooter pages the user already has open.
 - TradingView cannot poll localhost from Pine, so the extension sends an `RSLEVELS|2` payload into the visible indicator settings or copies it for manual paste.
-- ThinkScript cannot poll localhost, so the extension copies a complete single-symbol Thinkorswim study for manual source replacement.
+- ThinkScript cannot poll localhost, so the extension copies one complete Thinkorswim study holding every captured chart for manual source replacement.
 - Sierra Chart, NinjaTrader, Quantower, and Bookmap can use the local API when their platform runtime allows local HTTP polling.
 - ES-family captures apply to ES and MES charts. NQ-family captures apply to NQ and MNQ charts.
 - Rocket Scooter's automatic overnight levels are captured as `Dyn MHP` and `Dyn HP`. Legacy manually added `OVNMHP` and `OVNHP` lines remain supported. Other optional manual lines are source-owned and must be visible in Rocket Scooter.
@@ -61,9 +61,9 @@ See [Platform plugins](platform-plugins.md).
 ### Thinkorswim Levels
 
 1. Open Rocket Scooter with the desired chart visible and capture fresh levels in the extension.
-2. Select one chart in the extension popup.
-3. Click `Copy Thinkorswim study`.
-4. Replace the source of a custom Thinkorswim chart study and save it.
+2. Click `Copy Thinkorswim study` in the extension popup.
+3. Replace the source of a custom Thinkorswim chart study and save it.
+4. Add the study to each chart; each chart shows only its own levels.
 5. Repeat the copy-and-replace step after levels change.
 
 See [Thinkorswim study](../plugins/thinkorswim/README.md).
@@ -79,7 +79,7 @@ See [Thinkorswim study](../plugins/thinkorswim/README.md).
 
 - Extension stuck waiting: open Rocket Scooter, click `Reconnect Tab`, then reload or refresh the Rocket Scooter tab.
 - TradingView shows no levels: send a fresh payload, or use `Copy payload instead`; confirm the stock ticker or futures family matches a detected Rocket Scooter chart, and leave `Chart family` on `Auto` for stocks. Force `ES` or `NQ` only for futures when needed.
-- Thinkorswim copy fails: select one chart rather than `All charts`, keep the Rocket Scooter source tab open, and refresh it so the extension has a current detected-chart snapshot.
+- Thinkorswim copy fails: keep the Rocket Scooter source tab open, and refresh it so the extension has a current detected-chart snapshot.
 - Dynamic HP levels missing: confirm `Dyn MHP` and `Dyn HP` are visible on the Rocket Scooter futures chart, then capture and send again. For other manual lines, add them in Rocket Scooter first.
 - Direct plugin has no data: verify `http://127.0.0.1:8765/health`, then inspect `http://127.0.0.1:8765/status`.
 - Support bundle: use `Copy Diagnostics` in the extension popup.

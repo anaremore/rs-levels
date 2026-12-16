@@ -82,14 +82,14 @@ assert.doesNotMatch(payload, /horizontalLine/);
 const thinkorswimStudy = createThinkorswimStudyExport(row, { generatedAt: '2026-06-19T14:30:00.000Z' });
 assert.match(thinkorswimStudy, /^# RS Levels for Thinkorswim/);
 assert.match(thinkorswimStudy, /# Generated display-only study\. This script does not place or manage trades\./);
-assert.match(thinkorswimStudy, /# Symbol: ES/);
-assert.match(thinkorswimStudy, /# Captured: 2026-06-19T14:29:59\.500Z/);
+assert.match(thinkorswimStudy, /# Symbols: ES\n/);
+assert.match(thinkorswimStudy, /# Captured ES: 2026-06-19T14:29:59\.500Z/);
 assert.match(thinkorswimStudy, /declare upper;/);
 assert.match(thinkorswimStudy, /input showDDBands = yes;/);
 assert.match(thinkorswimStudy, /input showBullZones = yes;/);
-assert.match(thinkorswimStudy, /plot L001 = if showHP then 7537 else Double\.NaN;/);
+assert.match(thinkorswimStudy, /plot L001 = if onES and showHP then 7537 else Double\.NaN;/);
 assert.match(thinkorswimStudy, /L001\.SetDefaultColor\(CreateColor\(41, 98, 255\)\);/);
-assert.match(thinkorswimStudy, /AddChartBubble\(showLabels and labelBar and showHP, L001, "OVNHP \| " \+ AsPrice\(L001\)/);
+assert.match(thinkorswimStudy, /AddChartBubble\(showLabels and labelBar and onES and showHP, L001, "OVNHP \| " \+ AsPrice\(L001\)/);
 assert.match(thinkorswimStudy, /input labelsInGutter = yes;/);
 assert.match(thinkorswimStudy, /def labelBar = if labelsInGutter then IsNaN\(close\) and !IsNaN\(close\[1\]\) else lastRealBar;/);
 // Plot values show as price-axis bubbles.
@@ -98,9 +98,9 @@ assert.match(thinkorswimStudy, /"Half Gap \| " \+ AsPrice/);
 assert.match(thinkorswimStudy, /\.SetStyle\(Curve\.SHORT_DASH\);/);
 assert.match(thinkorswimStudy, /AddCloud\(L\d{3}, L\d{3}, CreateColor\(76, 175, 80\), CreateColor\(76, 175, 80\)\);/);
 assert.match(thinkorswimStudy, /AddCloud\(L\d{3}, L\d{3}, CreateColor\(240, 98, 146\), CreateColor\(240, 98, 146\)\);/);
-assert.match(thinkorswimStudy, /AddLabel\(showStatus, "RS Levels ES \| \d+ levels \| captured 2026-06-19T14:29:59\.500Z"/);
-assert.match(thinkorswimStudy, /AddLabel\(showStats, "RI 68\.75 \| Map BLD"/);
-assert.doesNotMatch(thinkorswimStudy, /AddLabel\(showStats, "[^"]*(?:DD|Res|MRes|WRes)/);
+assert.match(thinkorswimStudy, /AddLabel\(showStatus and onES, "RS Levels ES \| \d+ levels \| captured 2026-06-19T14:29:59\.500Z"/);
+assert.match(thinkorswimStudy, /AddLabel\(showStats and onES, "RI 68\.75 \| Map BLD"/);
+assert.doesNotMatch(thinkorswimStudy, /AddLabel\(showStats[^,]*, "[^"]*(?:DD|Res|MRes|WRes)/);
 assert.doesNotMatch(thinkorswimStudy, /horizontal_line|horizontalLine|MidGap|Mid Gap/);
 assert.match(thinkorswimStudy, /input showVaris = yes;/);
 assert.match(thinkorswimStudy, /input manualRI = 25\.0;/);
@@ -110,7 +110,7 @@ assert.match(thinkorswimStudy, /input level3Multiplier = 2\.0;/);
 assert.match(thinkorswimStudy, /input showFill1 = no;/);
 assert.match(thinkorswimStudy, /input showFill2 = yes;/);
 assert.match(thinkorswimStudy, /input showFill3 = no;/);
-assert.match(thinkorswimStudy, /def varisPastedRI = 68\.75;/);
+assert.match(thinkorswimStudy, /def varisPastedRI = if onES then 68\.75 else Double\.NaN;/);
 assert.match(thinkorswimStudy, /def varisNewSession = CompoundValue\(1, GetYYYYMMDD\(\) != GetYYYYMMDD\(\)\[1\], yes\);/);
 assert.match(thinkorswimStudy, /plot VarisVWAP = if showVwap then varisMid else Double\.NaN;/);
 assert.match(thinkorswimStudy, /VarisVWAP\.SetDefaultColor\(CreateColor\(255, 0, 0\)\);/);
@@ -121,7 +121,7 @@ assert.match(thinkorswimStudy, /AddCloud\(if varisFill2On then VarisUpper2 else 
 assert.match(thinkorswimStudy, /AddCloud\(if varisFill3On then varisInnerLower3 else Double\.NaN, if varisFill3On then VarisLower3 else Double\.NaN,/);
 assert.doesNotMatch(thinkorswimStudy, /AddCloud\(if varisFill[23]On then [^,]+, if varisFill[23]On then varisMid /);
 assert.match(createThinkorswimStudyExport({ symbol: 'AAPL', levels: [{ name: 'HP', price: 200, kind: 'hp' }] }), /def varisSupported = no;/);
-assert.match(createThinkorswimStudyExport({ symbol: 'NQ', levels: [{ name: 'HP', price: 200, kind: 'hp' }] }), /def varisPastedRI = Double\.NaN;\s+def varisSupported = yes;/);
+assert.match(createThinkorswimStudyExport({ symbol: 'NQ', levels: [{ name: 'HP', price: 200, kind: 'hp' }] }), /def varisPastedRI = Double\.NaN;\s+def varisSupported = onNQ;/);
 
 const extensionContext = { URL };
 vm.createContext(extensionContext);
@@ -157,7 +157,7 @@ for (const study of [
   createThinkorswimStudyExport(zoneLabelRow),
   extensionContext.RS_LEVELS.createThinkorswimStudy(createTradingViewPayloadExport(zoneLabelRow), 'ES')
 ]) {
-  const plotPrices = new Map(Array.from(study.matchAll(/^plot (L\d{3}) = if \w+ then ([\d.]+) else Double.NaN;/gm),
+  const plotPrices = new Map(Array.from(study.matchAll(/^plot (L\d{3}) = if [\w ]+ then ([\d.]+) else Double.NaN;/gm),
     ([, plotName, price]) => [plotName, Number(price)]));
   const labels = Array.from(study.matchAll(/^AddChartBubble\([^,]+, (L\d{3}), "([^"]+) \| "/gm),
     ([, plotName, name]) => [plotPrices.get(plotName), name]);
@@ -177,7 +177,7 @@ const sanitizedThinkorswimStudy = createThinkorswimStudyExport({
 }, { generatedAt: '2026-06-19T14:30:00.000Z' });
 assert.doesNotMatch(sanitizedThinkorswimStudy, /\nplot INJECTED = close;/);
 assert.doesNotMatch(sanitizedThinkorswimStudy, /Bad " label/);
-assert.match(sanitizedThinkorswimStudy, /plot L001 = if showOtherLevels then 123\.45 else Double\.NaN;/);
+assert.match(sanitizedThinkorswimStudy, /plot L001 = if onES and showOtherLevels then 123\.45 else Double\.NaN;/);
 assert.equal(createThinkorswimStudyExport({ symbol: 'ES', levels: [] }), '');
 
 const multiOvernightPayload = createTradingViewPayloadExport({

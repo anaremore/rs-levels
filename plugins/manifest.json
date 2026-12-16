@@ -13,6 +13,7 @@
       "api": {
         "mode": "extension-generated-paste",
         "endpoints": [
+          "GET /thinkorswim",
           "GET /thinkorswim/:symbol"
         ]
       }

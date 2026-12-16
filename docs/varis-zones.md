@@ -20,7 +20,7 @@ The indicator reads the `RI` stat row for the matching ES/MES or NQ/MNQ section.
 
 ## Thinkorswim
 
-On Thinkorswim, VARIS Zones are built into the generated RS Levels study. **Copy Thinkorswim study** in the extension (or `GET /thinkorswim/:symbol`) writes the captured `RI` into the study source next to the levels, so it is frozen until the next copy. Thinkorswim computes VWAP from its own chart bars, resetting on the trading-day roll. `manualRI` is the fallback on ES/NQ charts, and stock charts without captured `RI` skip VARIS. Thinkorswim clouds have fixed transparency, so each level fill is on or off; defaults fill only Level 2. See `plugins/thinkorswim/README.md`.
+On Thinkorswim, VARIS Zones are built into the generated RS Levels study. **Copy Thinkorswim study** in the extension (or `GET /thinkorswim`) writes each symbol's captured `RI` into the study source next to its levels, so it is frozen until the next copy. Thinkorswim computes VWAP from its own chart bars, resetting on the trading-day roll. `manualRI` is the fallback on ES/NQ charts, and stock charts without captured `RI` skip VARIS. Thinkorswim clouds have fixed transparency, so each level fill is on or off; defaults fill only Level 2. See `plugins/thinkorswim/README.md`.
 
 ## Bands
 

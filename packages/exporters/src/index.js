@@ -30,99 +30,49 @@ export function createTradingViewBundlePayloadExport(snapshot, options = {}) {
 }
 
 export function createThinkorswimStudyExport(symbolSnapshot, options = {}) {
-  const row = normalizeRow(symbolSnapshot, options);
+  const section = thinkorswimSection(normalizeRow(symbolSnapshot, options), options);
+  return section ? thinkorswimStudy([section], options) : '';
+}
+
+export function createThinkorswimBundleStudyExport(snapshot, options = {}) {
+  const rowOptions = { ...options };
+  delete rowOptions.symbol;
+  delete rowOptions.capturedAt;
+  const symbols = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) ? snapshot.symbols : {};
+  const bySymbol = new Map();
+  Object.values(symbols || {})
+    .map((row) => thinkorswimSection(normalizeRow(row, rowOptions), rowOptions))
+    .filter(Boolean)
+    .forEach((section) => { if (!bySymbol.has(section.symbol)) bySymbol.set(section.symbol, section); });
+  const sections = Array.from(bySymbol.values()).sort((a, b) => a.symbol.localeCompare(b.symbol));
+  return sections.length
+    ? thinkorswimStudy(sections, { ...options, generatedAt: options.generatedAt || snapshot?.generatedAt })
+    : '';
+}
+
+function thinkorswimSection(row, options) {
   const preparedLevels = prepareDisplayLevels(row.levels)
     .map(thinkorswimDisplayLevel)
     .filter((level) => Number.isFinite(level.price));
   const levels = limitLevels(preparedLevels, options.maxLevels);
-  if (!levels.length) return '';
+  if (!levels.length) return null;
+  return {
+    symbol: thinkorswimText(displaySymbolFor(row.symbol) || row.symbol || 'Chart', 32),
+    capturedAt: thinkorswimText(options.capturedAt || row.capturedAt || '', 64) || 'unknown',
+    levels,
+    stats: statsWithDerivedRiskInterval(row.stats, levels)
+  };
+}
 
-  const symbol = thinkorswimText(displaySymbolFor(row.symbol) || row.symbol || 'Chart', 32);
-  const capturedAt = thinkorswimText(options.capturedAt || row.capturedAt || '', 64) || 'unknown';
+function thinkorswimStudy(sections, options) {
   const generatedAt = thinkorswimText(options.generatedAt || new Date().toISOString(), 64);
-  const lines = [
-    '# RS Levels for Thinkorswim',
-    '# Generated display-only study. This script does not place or manage trades.',
-    `# Symbol: ${thinkorswimComment(symbol)}`,
-    `# Captured: ${thinkorswimComment(capturedAt)}`,
-    `# Generated: ${thinkorswimComment(generatedAt)}`,
-    '# Update: RS Levels Capture > Copy Thinkorswim study, then replace this study source.',
-    '',
-    'declare upper;',
-    '',
-    'input showLabels = yes;',
-    'input labelsInGutter = yes;',
-    'input showStatus = yes;',
-    'input showStats = yes;',
-    'input showDDBands = yes;',
-    'input showHP = yes;',
-    'input showMHP = yes;',
-    'input showOpenClose = yes;',
-    'input showReferences = yes;',
-    'input showYellowLines = yes;',
-    'input showRedLines = yes;',
-    'input showCAT = yes;',
-    'input showBullZones = yes;',
-    'input showBearZones = yes;',
-    'input showOtherLevels = yes;',
-    'input lineWeight = 1;',
-    'input showVaris = yes;',
-    'input usePastedRI = yes;',
-    'input manualRI = 25.0;',
-    'input showVwap = yes;',
-    'input level1Multiplier = 0.5;',
-    'input showLevel1 = yes;',
-    'input showFill1 = no;',
-    'input level2Multiplier = 1.0;',
-    'input showLevel2 = yes;',
-    'input showFill2 = yes;',
-    'input level3Multiplier = 2.0;',
-    'input showLevel3 = yes;',
-    'input showFill3 = no;',
-    'input varisLineWeight = 1;',
-    '',
-    'def lastRealBar = BarNumber() == HighestAll(if !IsNaN(close) then BarNumber() else 0);',
-    '# Labels sit in the empty right expansion area so they stay off the candles.',
-    'def labelBar = if labelsInGutter then IsNaN(close) and !IsNaN(close[1]) else lastRealBar;',
-    ''
-  ];
-
-  levels.forEach((level, index) => {
-    const plotName = thinkorswimPlotName(index);
-    const visibility = thinkorswimVisibilityInput(level.kind);
-    const price = thinkorswimNumber(level.price);
-    const [red, green, blue] = thinkorswimRgb(level.color, level.kind);
-    const label = thinkorswimLabelName(level);
-    const color = `CreateColor(${red}, ${green}, ${blue})`;
-    lines.push(`plot ${plotName} = if ${visibility} then ${price} else Double.NaN;`);
-    lines.push(`${plotName}.SetDefaultColor(${color});`);
-    lines.push(`${plotName}.SetLineWeight(lineWeight);`);
-    if (isHalfGapName(label)) lines.push(`${plotName}.SetStyle(Curve.SHORT_DASH);`);
-    lines.push(`${plotName}.HideTitle();`);
-    if (label) lines.push(`AddChartBubble(showLabels and labelBar and ${visibility}, ${plotName}, "${label} | " + AsPrice(${plotName}), ${color}, yes);`);
-    lines.push('');
-  });
-
-  const zonePairs = thinkorswimZonePairs(levels);
-  if (zonePairs.length) {
-    lines.push('# Filled zones');
-    zonePairs.forEach(({ topIndex, bottomIndex, kind }) => {
-      const [red, green, blue] = thinkorswimRgb(levels[topIndex].color || levels[bottomIndex].color, kind);
-      const color = `CreateColor(${red}, ${green}, ${blue})`;
-      lines.push(`AddCloud(${thinkorswimPlotName(topIndex)}, ${thinkorswimPlotName(bottomIndex)}, ${color}, ${color});`);
-    });
-    lines.push('');
-  }
-
-  lines.push(...thinkorswimVarisLines(statsWithDerivedRiskInterval(row.stats, levels).riskInterval, symbol));
-
-  const levelCountLabel = levels.length === 1 ? 'level' : 'levels';
-  lines.push(`AddLabel(showStatus, "RS Levels ${symbol} | ${levels.length} ${levelCountLabel} | captured ${capturedAt}", CreateColor(145, 164, 187));`);
-  const statsText = thinkorswimStatsText(statsWithDerivedRiskInterval(row.stats, levels));
-  if (statsText) {
-    lines.push(`AddLabel(showStats, "${statsText}", CreateColor(198, 214, 234));`);
-  }
-
+  const rgb = (value, kind) => `CreateColor(${thinkorswimRgb(value, kind).join(', ')})`;
+  const lines = thinkorswimStudyLines(
+    sections,
+    generatedAt,
+    (level) => rgb(level.color, level.kind),
+    (levels, topIndex, bottomIndex, kind) => rgb(levels[topIndex].color || levels[bottomIndex].color, kind)
+  );
   return `${lines.join('\n')}\n`;
 }
 
@@ -581,21 +531,136 @@ function thinkorswimKindRgb(kind) {
   }
 }
 
-function thinkorswimVarisLines(riskInterval, symbol) {
+// One study for every captured chart. thinkScript cannot fetch data, so the
+// levels are baked in per symbol and each chart shows only its own section,
+// matched with GetSymbol() (or forced with the chartFamily input).
+// sections: [{ symbol, capturedAt, levels, stats }], levels display-ready.
+function thinkorswimStudyLines(sections, generatedAt, levelColor, zoneColor) {
+  const symbols = sections.map((section) => section.symbol);
+  const lines = [
+    '# RS Levels for Thinkorswim',
+    '# Generated display-only study. This script does not place or manage trades.',
+    `# Symbols: ${thinkorswimComment(symbols.join(', '))}`,
+    ...sections.map((section) => `# Captured ${thinkorswimComment(section.symbol)}: ${thinkorswimComment(section.capturedAt)}`),
+    `# Generated: ${thinkorswimComment(generatedAt)}`,
+    '# Update: RS Levels Capture > Copy Thinkorswim study, then replace this study source.',
+    '# Each chart shows only the levels captured for its own symbol.',
+    '',
+    'declare upper;',
+    '',
+    'input chartFamily = {default Auto, ES, NQ};',
+    'input showLabels = yes;',
+    'input labelsInGutter = yes;',
+    'input showStatus = yes;',
+    'input showStats = yes;',
+    'input showDDBands = yes;',
+    'input showHP = yes;',
+    'input showMHP = yes;',
+    'input showOpenClose = yes;',
+    'input showReferences = yes;',
+    'input showYellowLines = yes;',
+    'input showRedLines = yes;',
+    'input showCAT = yes;',
+    'input showBullZones = yes;',
+    'input showBearZones = yes;',
+    'input showOtherLevels = yes;',
+    'input lineWeight = 1;',
+    'input showVaris = yes;',
+    'input usePastedRI = yes;',
+    'input manualRI = 25.0;',
+    'input showVwap = yes;',
+    'input level1Multiplier = 0.5;',
+    'input showLevel1 = yes;',
+    'input showFill1 = no;',
+    'input level2Multiplier = 1.0;',
+    'input showLevel2 = yes;',
+    'input showFill2 = yes;',
+    'input level3Multiplier = 2.0;',
+    'input showLevel3 = yes;',
+    'input showFill3 = no;',
+    'input varisLineWeight = 1;',
+    '',
+    'def lastRealBar = BarNumber() == HighestAll(if !IsNaN(close) then BarNumber() else 0);',
+    '# Labels sit in the empty right expansion area so they stay off the candles.',
+    'def labelBar = if labelsInGutter then IsNaN(close) and !IsNaN(close[1]) else lastRealBar;',
+    ...sections.map((section) => `def ${thinkorswimChartDef(section.symbol)} = ${thinkorswimChartCondition(section.symbol)};`),
+    ''
+  ];
+
+  let plotIndex = 0;
+  sections.forEach((section) => {
+    const on = thinkorswimChartDef(section.symbol);
+    const firstPlot = plotIndex;
+    lines.push(`# ${thinkorswimComment(section.symbol)} levels`);
+    section.levels.forEach((level) => {
+      const plotName = thinkorswimPlotName(plotIndex++);
+      const shown = `${on} and ${thinkorswimVisibilityInput(level.kind)}`;
+      const color = levelColor(level);
+      const label = thinkorswimLabelName(level);
+      lines.push(`plot ${plotName} = if ${shown} then ${thinkorswimNumber(level.price)} else Double.NaN;`);
+      lines.push(`${plotName}.SetDefaultColor(${color});`);
+      lines.push(`${plotName}.SetLineWeight(lineWeight);`);
+      if (isHalfGapName(label)) lines.push(`${plotName}.SetStyle(Curve.SHORT_DASH);`);
+      lines.push(`${plotName}.HideTitle();`);
+      if (label) lines.push(`AddChartBubble(showLabels and labelBar and ${shown}, ${plotName}, "${label} | " + AsPrice(${plotName}), ${color}, yes);`);
+    });
+    thinkorswimZonePairs(section.levels).forEach(({ topIndex, bottomIndex, kind }) => {
+      const color = zoneColor(section.levels, topIndex, bottomIndex, kind);
+      lines.push(`AddCloud(${thinkorswimPlotName(firstPlot + topIndex)}, ${thinkorswimPlotName(firstPlot + bottomIndex)}, ${color}, ${color});`);
+    });
+    lines.push('');
+  });
+
+  lines.push(...thinkorswimVarisLines(sections));
+
+  sections.forEach((section) => {
+    const on = thinkorswimChartDef(section.symbol);
+    const levelWord = section.levels.length === 1 ? 'level' : 'levels';
+    lines.push(`AddLabel(showStatus and ${on}, "RS Levels ${section.symbol} | ${section.levels.length} ${levelWord} | captured ${section.capturedAt}", CreateColor(145, 164, 187));`);
+    const statsText = thinkorswimStatsText(section.stats);
+    if (statsText) lines.push(`AddLabel(showStats and ${on}, "${statsText}", CreateColor(198, 214, 234));`);
+  });
+  const anyChart = sections.map((section) => thinkorswimChartDef(section.symbol)).join(' or ');
+  lines.push(`AddLabel(showStatus and !(${anyChart}), "RS Levels: no captured levels for this chart (study has ${thinkorswimComment(symbols.join(', '))})", CreateColor(145, 164, 187));`);
+  return lines;
+}
+
+function thinkorswimChartDef(symbol) {
+  return `on${String(symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'Chart'}`;
+}
+
+function thinkorswimChartCondition(symbol) {
+  const family = String(symbol || '').toUpperCase();
+  const roots = { ES: ['/ES', '/MES'], NQ: ['/NQ', '/MNQ'] }[family];
+  if (roots) {
+    const auto = roots.map((root) => `GetSymbol() == "${root}:XCME"`).join(' or ');
+    return `if chartFamily == chartFamily.Auto then (${auto}) else chartFamily == chartFamily.${family}`;
+  }
+  const ticker = family.replace(/[^A-Z0-9./]/g, '');
+  return `chartFamily == chartFamily.Auto and GetSymbol() == "${ticker}"`;
+}
+
+function thinkorswimVarisLines(sections) {
   // VARIS Zones concept credited to IAmTheLiquidity2. VWAP resets on the
-  // trading-day roll (18:00 ET for futures); RI is frozen at copy time,
-  // with manualRI as the fallback. Each fill runs from its band to the
-  // nearest visible inner band (or VWAP), so fills never stack.
-  const ri = Number(riskInterval);
-  const pastedRi = Number.isFinite(ri) && ri > 0 ? thinkorswimNumber(ri) : 'Double.NaN';
-  const supported = pastedRi !== 'Double.NaN' || /^(ES|NQ)$/.test(String(symbol || '').toUpperCase());
+  // trading-day roll (18:00 ET for futures); RI is frozen at copy time per
+  // symbol, with manualRI as the ES/NQ fallback. Each fill runs from its band
+  // to the nearest visible inner band (or VWAP), so fills never stack.
+  let pastedRi = 'Double.NaN';
+  const supported = [];
+  sections.slice().reverse().forEach((section) => {
+    const on = thinkorswimChartDef(section.symbol);
+    const ri = Number(section.stats && section.stats.riskInterval);
+    const hasRi = Number.isFinite(ri) && ri > 0;
+    if (hasRi) pastedRi = `if ${on} then ${thinkorswimNumber(ri)} else ${pastedRi}`;
+    if (hasRi || /^(ES|NQ)$/.test(String(section.symbol || '').toUpperCase())) supported.unshift(on);
+  });
   const lines = [
     '# VARIS Zones (concept credited to IAmTheLiquidity2)',
     'DefineGlobalColor("VARIS Fill 1", CreateColor(255, 255, 255));',
     'DefineGlobalColor("VARIS Fill 2", CreateColor(255, 255, 255));',
     'DefineGlobalColor("VARIS Fill 3", CreateColor(255, 255, 255));',
     `def varisPastedRI = ${pastedRi};`,
-    `def varisSupported = ${supported ? 'yes' : 'no'};`,
+    `def varisSupported = ${supported.length ? supported.join(' or ') : 'no'};`,
     'def varisRI = if usePastedRI and !IsNaN(varisPastedRI) then varisPastedRI else manualRI;',
     'def varisOn = showVaris and varisSupported and varisRI > 0;',
     'def varisNewSession = CompoundValue(1, GetYYYYMMDD() != GetYYYYMMDD()[1], yes);',
@@ -607,7 +672,7 @@ function thinkorswimVarisLines(riskInterval, symbol) {
     'def varisBand3 = varisRI * level3Multiplier;',
     ''
   ];
-  const plots = [
+  [
     ['VarisVWAP', 'showVwap', 'varisMid', '255, 0, 0'],
     ['VarisUpper1', 'showLevel1', 'varisMid + varisBand1', '220, 220, 220'],
     ['VarisLower1', 'showLevel1', 'varisMid - varisBand1', '220, 220, 220'],
@@ -615,8 +680,7 @@ function thinkorswimVarisLines(riskInterval, symbol) {
     ['VarisLower2', 'showLevel2', 'varisMid - varisBand2', '200, 200, 200'],
     ['VarisUpper3', 'showLevel3', 'varisMid + varisBand3', '120, 120, 120'],
     ['VarisLower3', 'showLevel3', 'varisMid - varisBand3', '120, 120, 120']
-  ];
-  plots.forEach(([name, toggle, value, rgb]) => {
+  ].forEach(([name, toggle, value, rgb]) => {
     lines.push(`plot ${name} = if ${toggle} then ${value} else Double.NaN;`);
     lines.push(`${name}.SetDefaultColor(CreateColor(${rgb}));`);
     lines.push(`${name}.SetLineWeight(varisLineWeight);`);

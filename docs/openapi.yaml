@@ -306,6 +306,19 @@ paths:
                 $ref: '#/components/schemas/TradingViewPayload'
         '404':
           $ref: '#/components/responses/NotFound'
+  /thinkorswim:
+    get:
+      summary: Thinkorswim generated study for every stored symbol
+      description: Returns one paste-ready, display-only ThinkScript study containing the latest captured levels for every stored symbol. Each Thinkorswim chart shows only the levels for its own symbol.
+      responses:
+        '200':
+          description: Generated ThinkScript chart study
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ThinkorswimStudy'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /thinkorswim/{symbol}:
     get:
       summary: Thinkorswim generated study
