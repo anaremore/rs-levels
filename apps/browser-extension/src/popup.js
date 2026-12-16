@@ -325,18 +325,15 @@ async function copyThinkorswimStudy() {
     setMessage('Open a Rocket Scooter chart with captured levels first.', 'warning');
     return;
   }
-  if (scope === ALL_SCOPE) {
-    setMessage('Choose one chart before copying a Thinkorswim study.', 'warning');
-    return;
-  }
 
+  // One study holds every captured chart; each Thinkorswim chart shows its own levels.
   setCopyingThinkorswim(true);
   try {
-    const captured = await extensionTradingViewPayloadResult(scope, { detectedOnly: true });
-    if (!captured.ok) throw new Error(captured.error || `No current chart levels are available for ${scopeLabel(scope)}.`);
-    const study = globalThis.RS_LEVELS.createThinkorswimStudy(captured.payload, scope);
+    const captured = await extensionTradingViewPayloadResult(ALL_SCOPE, { detectedOnly: true });
+    if (!captured.ok) throw new Error(captured.error || 'No current chart levels are available.');
+    const study = globalThis.RS_LEVELS.createThinkorswimStudy(captured.payload, ALL_SCOPE);
     await navigator.clipboard.writeText(study);
-    setMessage(`${scopeLabel(scope)} Thinkorswim study copied. Replace the study source and save.`, 'ok');
+    setMessage('Thinkorswim study copied for all captured charts. Replace the study source and save.', 'ok');
   } catch (err) {
     setMessage(err && err.message ? err.message : 'Thinkorswim study copy failed.', 'error');
   } finally {
@@ -631,11 +628,9 @@ function renderTransferState() {
     ? `Copy ${scopeLabel(selected)} TradingView payload`
     : 'Open a Rocket Scooter chart with supported data first';
   els.copyThinkorswim.disabled = transferBusy || !selected;
-  els.copyThinkorswim.title = selected === ALL_SCOPE
-    ? 'Choose one chart before copying a Thinkorswim study'
-    : selected
-      ? `Copy a generated ${scopeLabel(selected)} Thinkorswim study`
-      : 'Open a Rocket Scooter chart with captured levels first';
+  els.copyThinkorswim.title = selected
+    ? 'Copy one Thinkorswim study with every captured chart'
+    : 'Open a Rocket Scooter chart with captured levels first';
   els.tradingViewTab.disabled = transferBusy || tradingViewTabs.length <= 1;
 }
 

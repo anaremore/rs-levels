@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import {
+  createThinkorswimBundleStudyExport,
   createThinkorswimStudyExport,
   createTradingViewBundlePayloadExport,
   createTradingViewPayloadExport
@@ -71,6 +72,13 @@ export function createHttpApp({ store, config, history, live, onCapture }) {
         const payload = createTradingViewPayloadExport(row);
         if (!hasTradingViewSections(payload)) return sendJson(res, 404, { ok: false, error: 'no levels found' });
         return sendText(res, 200, payload, 'text/plain; charset=utf-8');
+      }
+
+      if (req.method === 'GET' && pathname === '/thinkorswim') {
+        const snapshot = store.getSnapshot();
+        const study = createThinkorswimBundleStudyExport(snapshot);
+        if (!study) return sendJson(res, 404, { ok: false, error: 'no levels found' });
+        return sendText(res, 200, study, 'text/plain; charset=utf-8');
       }
 
       const thinkorswimMatch = pathname.match(/^\/thinkorswim\/([^/]+)$/);
@@ -196,7 +204,7 @@ export function rootInfo(config) {
     name: 'RS Levels local service',
     version: SERVICE_VERSION,
     build: serviceBuildInfo(),
-    endpoints: ['/docs', '/openapi.yaml', '/diagnostics', '/health', '/status', '/plugins', '/snapshot', '/levels', '/levels/:symbol/rows', '/stats', '/stats/:symbol', '/stats/:symbol/rows', '/history/:symbol', '/series/:symbol/stream', '/sierra/:symbol', '/zones', '/tradingview', '/tradingview/:symbol', '/thinkorswim/:symbol', '/stream'],
+    endpoints: ['/docs', '/openapi.yaml', '/diagnostics', '/health', '/status', '/plugins', '/snapshot', '/levels', '/levels/:symbol/rows', '/stats', '/stats/:symbol', '/stats/:symbol/rows', '/history/:symbol', '/series/:symbol/stream', '/sierra/:symbol', '/zones', '/tradingview', '/tradingview/:symbol', '/thinkorswim', '/thinkorswim/:symbol', '/stream'],
     network: networkStatus(config)
   };
 }
@@ -644,6 +652,7 @@ GET /sierra/:symbol
 GET /zones
 GET /tradingview
 GET /tradingview/:symbol
+GET /thinkorswim
 GET /thinkorswim/:symbol
 GET /stream</pre>
   </main>

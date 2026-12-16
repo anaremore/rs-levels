@@ -42,6 +42,7 @@ GET  /zones
 GET  /references
 GET  /tradingview
 GET  /tradingview/:symbol
+GET  /thinkorswim
 GET  /thinkorswim/:symbol
 GET  /stream
 POST /capture/api
@@ -63,7 +64,7 @@ Returns service metadata and endpoint hints.
     "generatedAt": "",
     "source": "source"
   },
-  "endpoints": ["/docs", "/openapi.yaml", "/diagnostics", "/health", "/status", "/plugins", "/snapshot", "/levels", "/stats", "/stats/:symbol", "/sierra/:symbol", "/zones", "/tradingview", "/tradingview/:symbol", "/thinkorswim/:symbol", "/stream"],
+  "endpoints": ["/docs", "/openapi.yaml", "/diagnostics", "/health", "/status", "/plugins", "/snapshot", "/levels", "/stats", "/stats/:symbol", "/sierra/:symbol", "/zones", "/tradingview", "/tradingview/:symbol", "/thinkorswim", "/thinkorswim/:symbol", "/stream"],
   "network": {}
 }
 ```
@@ -405,11 +406,15 @@ RSLEVELS|2|2026-06-19T14:30:00.000Z|ES|2026-06-19T14:29:59.500Z|OVNHP,7537,hp;DD
 
 The included Pine indicator accepts this payload directly. The local API includes every finite-price level in the export unless a caller explicitly requests a smaller set. See [TradingView](tradingview.md).
 
+## GET /thinkorswim
+
+Returns one paste-ready, display-only ThinkScript chart study containing the latest stored levels for every stored symbol. Each Thinkorswim chart shows only its own symbol's levels and VARIS Zones, matched with `GetSymbol()` (`/ES` and `/MES` charts show ES, `/NQ` and `/MNQ` show NQ, stocks match their ticker); the study's `chartFamily` input can force ES or NQ on charts that `Auto` does not match, such as a specific contract month. Returns `404` when no symbol has finite-price levels.
+
 ## GET /thinkorswim/:symbol
 
-Returns a paste-ready, display-only ThinkScript chart study containing the latest stored levels for one symbol. ThinkScript cannot poll HTTP endpoints, so this response is a frozen source snapshot for direct tools and compatibility workflows. The browser extension normally generates equivalent source locally from its current selected-chart capture and does not call this endpoint.
+Returns the same study limited to one symbol. ThinkScript cannot poll HTTP endpoints, so this response is a frozen source snapshot for direct tools and compatibility workflows. The browser extension normally generates equivalent source locally from its current capture and does not call these endpoints.
 
-The generated study includes category visibility inputs, captured colors, right-edge chart bubbles, filled bull/bear zones when matching boundaries are available, Half Gap dash styling, RI/Map context labels, and the capture timestamp. DD bands remain price levels, but DD ratio, Res, MRes, and WRes are intentionally omitted from the Thinkorswim header. Aliases normalize the same way as `/levels/:symbol`; `ES` and `MES` return the ES-family study, while `NQ` and `MNQ` return the NQ-family study.
+The generated study includes category visibility inputs, captured colors, right-edge chart bubbles, filled bull/bear zones when matching boundaries are available, Half Gap dash styling, RI/Map context labels, built-in VARIS Zones, and the capture timestamp. DD bands remain price levels, but DD ratio, Res, MRes, and WRes are intentionally omitted from the Thinkorswim header. Aliases normalize the same way as `/levels/:symbol`; `ES` and `MES` return the ES-family study, while `NQ` and `MNQ` return the NQ-family study.
 
 Unknown symbols or symbols without finite-price levels return `404`. See the [Thinkorswim adapter](../plugins/thinkorswim/README.md) for the install and refresh workflow.
 

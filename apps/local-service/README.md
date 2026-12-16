@@ -128,6 +128,7 @@ GET  /zones
 GET  /references
 GET  /tradingview
 GET  /tradingview/:symbol
+GET  /thinkorswim
 GET  /thinkorswim/:symbol
 GET  /stream
 POST /capture/api
@@ -135,7 +136,7 @@ POST /capture/api
 
 /tradingview returns the all-symbol `RSLEVELS|2` paste payload used by the TradingView Pine indicator. /tradingview/:symbol returns a single-family payload for ES/MES or NQ/MNQ charts.
 
-/thinkorswim/:symbol returns a paste-ready, display-only ThinkScript study containing one frozen stored symbol snapshot. It remains available for direct tooling; the extension's normal `Copy Thinkorswim study` action generates locally from its current selected-chart capture.
+/thinkorswim returns one paste-ready, display-only ThinkScript study containing every stored symbol, frozen at request time; each Thinkorswim chart shows only its own symbol. /thinkorswim/:symbol returns the same study for one symbol. Both remain available for direct tooling; the extension's normal `Copy Thinkorswim study` action generates the all-symbol study locally from its current capture.
 
 Captured user-added Rocket Scooter yellow lines, red lines, and purple CAT lines flow through `/levels`, `/levels/:symbol?format=rows`, `/levels/:symbol/rows`, `/references`, and `/tradingview` as `yellow-line`, `red-line`, and `cat` kinds.
 

@@ -18,6 +18,10 @@ On TradingView, VARIS Zones are built into the RS Levels indicator (`plugins/tra
 
 The indicator reads the `RI` stat row for the matching ES/MES or NQ/MNQ section. RS Levels prefers explicit `RI` captured from Rocket Scooter display data. If explicit `RI` is missing but DD bands are available, the TradingView exporter can include a derived display fallback from the outer DD-band pair. If no pasted `RI` is available on a futures chart, the indicator uses `Manual RI (points)`. Stock charts without `RI` skip VARIS Zones. VARIS input and plot values are kept out of TradingView's chart status line; plot values remain in the Data Window.
 
+## Thinkorswim
+
+On Thinkorswim, VARIS Zones are built into the generated RS Levels study. **Copy Thinkorswim study** in the extension (or `GET /thinkorswim`) writes each symbol's captured `RI` into the study source next to its levels, so it is frozen until the next copy. Thinkorswim computes VWAP from its own chart bars, resetting on the trading-day roll. `manualRI` is the fallback on ES/NQ charts, and stock charts without captured `RI` skip VARIS. Thinkorswim clouds have fixed transparency, so each level fill is on or off; defaults fill only Level 2. See `plugins/thinkorswim/README.md`.
+
 ## Bands
 
 VARIS Zones draws:

@@ -168,6 +168,7 @@ try {
   assert.ok(root.endpoints.includes('/plugins'));
   assert.ok(root.endpoints.includes('/tradingview'));
   assert.ok(root.endpoints.includes('/thinkorswim/:symbol'));
+  assert.ok(root.endpoints.includes('/thinkorswim'));
   assert.ok(root.endpoints.includes('/sierra/:symbol'));
   assert.equal(root.version, '0.0.0');
   assert.equal(root.build.source, 'source');
@@ -353,10 +354,16 @@ try {
   assert.match(thinkorswimResponse.headers.get('content-type'), /^text\/plain/);
   const thinkorswimStudy = await thinkorswimResponse.text();
   assert.match(thinkorswimStudy, /^# RS Levels for Thinkorswim/);
-  assert.match(thinkorswimStudy, /# Symbol: ES/);
-  assert.match(thinkorswimStudy, /plot L001 = if showHP then 7537 else Double\.NaN;/);
+  assert.match(thinkorswimStudy, /# Symbols: ES\n/);
+  assert.match(thinkorswimStudy, /plot L001 = if onES and showHP then 7537 else Double\.NaN;/);
   assert.match(thinkorswimStudy, /CreateColor\(41, 98, 255\)/);
   assert.match(thinkorswimStudy, /captured /);
+  const thinkorswimAllResponse = await fetch(`${baseUrl}/thinkorswim`);
+  assert.equal(thinkorswimAllResponse.ok, true, `${baseUrl}/thinkorswim returned ${thinkorswimAllResponse.status}`);
+  const thinkorswimAllStudy = await thinkorswimAllResponse.text();
+  assert.match(thinkorswimAllStudy, /^# RS Levels for Thinkorswim/);
+  assert.match(thinkorswimAllStudy, /def onES = /);
+  assert.match(thinkorswimAllStudy, /plot L001 = if onES and /);
   const ddbands = await getJson(`${baseUrl}/ddbands`);
   assert.equal(ddbands.levels.length, 2);
 

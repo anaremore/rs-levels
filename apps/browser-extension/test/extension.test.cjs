@@ -7,7 +7,7 @@ const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 const firefoxManifest = JSON.parse(readFileSync(join(root, 'manifest.firefox.json'), 'utf8'));
 
 assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, '0.4.11');
+assert.equal(manifest.version, '0.4.12');
 assert.equal(manifest.description, 'Capture Rocket Scooter chart levels for TradingView, Thinkorswim, and local RS Levels tools.');
 assert.deepEqual(manifest.icons, {
   16: 'assets/icon-16.png',
@@ -194,10 +194,10 @@ assert.match(popup, /extensionTradingViewPayloadResult/);
 assert.match(popup, /TradingView data copied/);
 assert.match(popup, /copyThinkorswimStudy/);
 assert.doesNotMatch(popup, /\/thinkorswim\/\$\{encodeURIComponent\(scope\)\}/);
-assert.match(popup, /createThinkorswimStudy\(captured\.payload, scope\)/);
+assert.match(popup, /createThinkorswimStudy\(captured\.payload, ALL_SCOPE\)/);
 assert.match(popup, /detectedOnly: true/);
 assert.match(popup, /Local API offline — chart exports still work/);
-assert.match(popup, /Choose one chart before copying a Thinkorswim study/);
+assert.doesNotMatch(popup, /Choose one chart before copying a Thinkorswim study/);
 assert.match(popup, /Thinkorswim study copied/);
 assert.match(popup, /resolveTradingViewPayload/);
 assert.match(popup, /result\.state === 'filled'/);

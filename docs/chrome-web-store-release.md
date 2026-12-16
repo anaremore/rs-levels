@@ -18,7 +18,7 @@ npm run package
 Upload only:
 
 ```text
-dist/rs-levels-browser-extension-0.4.11.zip
+dist/rs-levels-browser-extension-0.4.12.zip
 ```
 
 The ZIP must contain `manifest.json` at its root. Do not upload the full `rs-levels-0.0.0.zip` source release.
@@ -88,7 +88,7 @@ Use the same levels you already follow in Rocket Scooter without recreating them
 Key features:
 • Display Rocket Scooter levels directly on TradingView charts
 • Send levels to TradingView in a few clicks—no manual data entry
-• Copy a ready-to-paste Thinkorswim study for one selected chart, generated inside the extension with no extra software
+• Copy one ready-to-paste Thinkorswim study for all your charts, with VARIS Zones, generated inside the extension with no extra software
 • Automatically detect supported Rocket Scooter charts
 • Choose a specific chart or send all detected charts
 • Use the same captured levels with Sierra Chart, NinjaTrader, Quantower, Bookmap, and other RS Levels integrations
@@ -96,7 +96,7 @@ Key features:
 • Keep data local by default with the optional RS Levels service
 • With the optional RS Levels service, keep a local history of the Resilience and Arb studies from 1-minute ES and NQ charts
 
-TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, select one chart, click “Copy Thinkorswim study,” and replace the source of a custom study.
+TradingView integration is simple: add the RS Levels indicator to your chart, open its settings, click “Send to TradingView” in the extension, and review the populated payload before applying it. For Thinkorswim, click “Copy Thinkorswim study” and replace the source of a custom study; each chart shows its own levels.
 
 Capture runs automatically on the Rocket Scooter hosts declared during installation. The extension does not read cookies, passwords, authorization headers, or unrelated form inputs, and captured data is not sent to the extension developer.
 
@@ -150,7 +150,7 @@ Runs the capture hook and display-only chart reader only on rocket.place and roc
 Required localhost host access
 
 ```text
-Connects to the optional RS Levels service on 127.0.0.1 or localhost to post captured display data, read health, status, and diagnostics, fetch a fallback TradingView payload, and open the local API documentation and plugin list. Thinkorswim source is generated inside the extension from the selected captured chart.
+Connects to the optional RS Levels service on 127.0.0.1 or localhost to post captured display data, read health, status, and diagnostics, fetch a fallback TradingView payload, and open the local API documentation and plugin list. Thinkorswim source is generated inside the extension from the captured charts.
 ```
 
 Optional `http://*/*` and `https://*/*` host access
@@ -195,7 +195,7 @@ Paste and complete this template:
 ```text
 Prerequisite: use the dedicated Chrome Web Store reviewer account supplied below. It contains synthetic/display-only data and no brokerage connection.
 
-1. Install RS Levels Capture 0.4.11.
+1. Install RS Levels Capture 0.4.12.
 2. Sign in to Rocket Scooter using the reviewer credentials below and open a supported chart.
 3. Open the extension popup. The chart should be detected automatically; refresh Rocket Scooter if the chart was already open during installation.
 4. The popup should list the detected chart. The local-service status may remain offline unless the optional local service is running.
@@ -216,7 +216,7 @@ If a compliant reviewer account cannot be provided, do not submit yet; an inacce
 2. Run the complete verification and package commands.
 3. Install the exact ZIP in a fresh Chrome profile and perform the manual test matrix.
 4. Open the existing RS Levels Capture item.
-5. Upload `dist/rs-levels-browser-extension-0.4.11.zip`.
+5. Upload `dist/rs-levels-browser-extension-0.4.12.zip`.
 6. Complete Store listing, Privacy practices, Distribution, and Test instructions using this guide.
 7. Upload the icon, screenshot, small promo tile, and optional marquee promo tile from `store-assets`.
 8. Choose deferred publishing if you want to stage the update, submit for review, and monitor the account email for reviewer questions.
