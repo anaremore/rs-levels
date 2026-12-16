@@ -91,7 +91,7 @@ assert.match(thinkorswimStudy, /plot L001 = if onES and showHP then 7537 else Do
 assert.match(thinkorswimStudy, /L001\.SetDefaultColor\(CreateColor\(41, 98, 255\)\);/);
 assert.match(thinkorswimStudy, /AddChartBubble\(showLabels and labelBar and onES and showHP, L001, "OVNHP \| " \+ AsPrice\(L001\)/);
 assert.match(thinkorswimStudy, /input labelsInGutter = yes;/);
-assert.match(thinkorswimStudy, /def labelBar = if labelsInGutter then IsNaN\(close\) and !IsNaN\(close\[1\]\) else lastRealBar;/);
+assert.match(thinkorswimStudy, /def labelBar = if labelsInGutter and hasGutter then IsNaN\(close\) and !IsNaN\(close\[1\]\) else lastRealBar;/);
 // Plot values show as price-axis bubbles.
 assert.doesNotMatch(thinkorswimStudy, /HideBubble/);
 assert.match(thinkorswimStudy, /"Half Gap \| " \+ AsPrice/);

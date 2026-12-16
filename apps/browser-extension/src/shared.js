@@ -424,7 +424,9 @@
       '',
       'def lastRealBar = BarNumber() == HighestAll(if !IsNaN(close) then BarNumber() else 0);',
       '# Labels sit in the empty right expansion area so they stay off the candles.',
-      'def labelBar = if labelsInGutter then IsNaN(close) and !IsNaN(close[1]) else lastRealBar;',
+      '# Without a right expansion area, labels fall back to the last bar.',
+      'def hasGutter = HighestAll(if IsNaN(close) then 1 else 0) > 0;',
+      'def labelBar = if labelsInGutter and hasGutter then IsNaN(close) and !IsNaN(close[1]) else lastRealBar;',
       ...sections.map((section) => `def ${thinkorswimChartDef(section.symbol)} = ${thinkorswimChartCondition(section.symbol)};`),
       ''
     ];
