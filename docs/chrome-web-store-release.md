@@ -18,7 +18,7 @@ npm run package
 Upload only:
 
 ```text
-dist/rs-levels-browser-extension-0.4.11.zip
+dist/rs-levels-browser-extension-0.4.12.zip
 ```
 
 The ZIP must contain `manifest.json` at its root. Do not upload the full `rs-levels-0.0.0.zip` source release.
@@ -195,7 +195,7 @@ Paste and complete this template:
 ```text
 Prerequisite: use the dedicated Chrome Web Store reviewer account supplied below. It contains synthetic/display-only data and no brokerage connection.
 
-1. Install RS Levels Capture 0.4.11.
+1. Install RS Levels Capture 0.4.12.
 2. Sign in to Rocket Scooter using the reviewer credentials below and open a supported chart.
 3. Open the extension popup. The chart should be detected automatically; refresh Rocket Scooter if the chart was already open during installation.
 4. The popup should list the detected chart. The local-service status may remain offline unless the optional local service is running.
@@ -216,7 +216,7 @@ If a compliant reviewer account cannot be provided, do not submit yet; an inacce
 2. Run the complete verification and package commands.
 3. Install the exact ZIP in a fresh Chrome profile and perform the manual test matrix.
 4. Open the existing RS Levels Capture item.
-5. Upload `dist/rs-levels-browser-extension-0.4.11.zip`.
+5. Upload `dist/rs-levels-browser-extension-0.4.12.zip`.
 6. Complete Store listing, Privacy practices, Distribution, and Test instructions using this guide.
 7. Upload the icon, screenshot, small promo tile, and optional marquee promo tile from `store-assets`.
 8. Choose deferred publishing if you want to stage the update, submit for review, and monitor the account email for reviewer questions.

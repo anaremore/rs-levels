@@ -98,6 +98,26 @@ assert.match(thinkorswimStudy, /AddLabel\(showStatus, "RS Levels ES \| \d+ level
 assert.match(thinkorswimStudy, /AddLabel\(showStats, "RI 68\.75 \| Map BLD"/);
 assert.doesNotMatch(thinkorswimStudy, /AddLabel\(showStats, "[^"]*(?:DD|Res|MRes|WRes)/);
 assert.doesNotMatch(thinkorswimStudy, /horizontal_line|horizontalLine|MidGap|Mid Gap/);
+assert.match(thinkorswimStudy, /input showVaris = yes;/);
+assert.match(thinkorswimStudy, /input manualRI = 25\.0;/);
+assert.match(thinkorswimStudy, /input level1Multiplier = 0\.5;/);
+assert.match(thinkorswimStudy, /input level2Multiplier = 1\.0;/);
+assert.match(thinkorswimStudy, /input level3Multiplier = 2\.0;/);
+assert.match(thinkorswimStudy, /input showFill1 = no;/);
+assert.match(thinkorswimStudy, /input showFill2 = yes;/);
+assert.match(thinkorswimStudy, /input showFill3 = no;/);
+assert.match(thinkorswimStudy, /def varisPastedRI = 68\.75;/);
+assert.match(thinkorswimStudy, /def varisNewSession = CompoundValue\(1, GetYYYYMMDD\(\) != GetYYYYMMDD\(\)\[1\], yes\);/);
+assert.match(thinkorswimStudy, /plot VarisVWAP = if showVwap then varisMid else Double\.NaN;/);
+assert.match(thinkorswimStudy, /VarisVWAP\.SetDefaultColor\(CreateColor\(255, 0, 0\)\);/);
+assert.match(thinkorswimStudy, /DefineGlobalColor\("VARIS Fill 2", CreateColor\(255, 255, 255\)\);/);
+// Fills run to the nearest visible inner band, never all the way to VWAP for outer levels.
+assert.match(thinkorswimStudy, /def varisInnerUpper3 = if showLevel2 then varisMid \+ varisBand2 else varisInnerUpper2;/);
+assert.match(thinkorswimStudy, /AddCloud\(if varisFill2On then VarisUpper2 else Double\.NaN, if varisFill2On then varisInnerUpper2 else Double\.NaN,/);
+assert.match(thinkorswimStudy, /AddCloud\(if varisFill3On then varisInnerLower3 else Double\.NaN, if varisFill3On then VarisLower3 else Double\.NaN,/);
+assert.doesNotMatch(thinkorswimStudy, /AddCloud\(if varisFill[23]On then [^,]+, if varisFill[23]On then varisMid /);
+assert.match(createThinkorswimStudyExport({ symbol: 'AAPL', levels: [{ name: 'HP', price: 200, kind: 'hp' }] }), /def varisSupported = no;/);
+assert.match(createThinkorswimStudyExport({ symbol: 'NQ', levels: [{ name: 'HP', price: 200, kind: 'hp' }] }), /def varisPastedRI = Double\.NaN;\s+def varisSupported = yes;/);
 
 const extensionContext = { URL };
 vm.createContext(extensionContext);
@@ -109,6 +129,9 @@ const thinkorswimStructure = (source) => source.split('\n').filter((line) =>
   /^(?:plot L\d{3} =|AddCloud\(|AddLabel\(showStatus|AddLabel\(showStats)/.test(line)
 );
 assert.deepEqual(thinkorswimStructure(extensionThinkorswimStudy), thinkorswimStructure(thinkorswimStudy));
+const varisBlock = (source) => source.slice(source.indexOf('# VARIS Zones'), source.indexOf('AddLabel(showStatus'));
+assert.ok(varisBlock(thinkorswimStudy).length > 0);
+assert.equal(varisBlock(extensionThinkorswimStudy), varisBlock(thinkorswimStudy));
 
 const zoneLabelRow = {
   symbol: 'ES',
@@ -135,7 +158,7 @@ for (const study of [
   const labels = Array.from(study.matchAll(/^AddChartBubble\([^,]+, (L\d{3}), "([^"]+) \| "/gm),
     ([, plotName, name]) => [plotPrices.get(plotName), name]);
   assert.equal(plotPrices.size, zoneLabelRow.levels.length, 'every zone boundary keeps its price line');
-  assert.equal(Array.from(study.matchAll(/^AddCloud\(/gm)).length, 4, 'repeated zone pairs keep their fills');
+  assert.equal(Array.from(study.matchAll(/^AddCloud\(L/gm)).length, 4, 'repeated zone pairs keep their fills');
   assert.deepEqual(labels, [
     [100, 'Bull Zone'], [130, 'Bear Zone'],
     [200, 'Bull Zone'], [230, 'Bear Zone'],

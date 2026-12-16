@@ -65,6 +65,20 @@ export function createThinkorswimStudyExport(symbolSnapshot, options = {}) {
     'input showBearZones = yes;',
     'input showOtherLevels = yes;',
     'input lineWeight = 1;',
+    'input showVaris = yes;',
+    'input usePastedRI = yes;',
+    'input manualRI = 25.0;',
+    'input showVwap = yes;',
+    'input level1Multiplier = 0.5;',
+    'input showLevel1 = yes;',
+    'input showFill1 = no;',
+    'input level2Multiplier = 1.0;',
+    'input showLevel2 = yes;',
+    'input showFill2 = yes;',
+    'input level3Multiplier = 2.0;',
+    'input showLevel3 = yes;',
+    'input showFill3 = no;',
+    'input varisLineWeight = 1;',
     '',
     'def lastRealBar = BarNumber() == HighestAll(if !IsNaN(close) then BarNumber() else 0);',
     ''
@@ -97,6 +111,8 @@ export function createThinkorswimStudyExport(symbolSnapshot, options = {}) {
     });
     lines.push('');
   }
+
+  lines.push(...thinkorswimVarisLines(statsWithDerivedRiskInterval(row.stats, levels).riskInterval, symbol));
 
   const levelCountLabel = levels.length === 1 ? 'level' : 'levels';
   lines.push(`AddLabel(showStatus, "RS Levels ${symbol} | ${levels.length} ${levelCountLabel} | captured ${capturedAt}", CreateColor(145, 164, 187));`);
@@ -561,6 +577,72 @@ function thinkorswimKindRgb(kind) {
     default:
       return [158, 158, 158];
   }
+}
+
+function thinkorswimVarisLines(riskInterval, symbol) {
+  // VARIS Zones concept credited to IAmTheLiquidity2. VWAP resets on the
+  // trading-day roll (18:00 ET for futures); RI is frozen at copy time,
+  // with manualRI as the fallback. Each fill runs from its band to the
+  // nearest visible inner band (or VWAP), so fills never stack.
+  const ri = Number(riskInterval);
+  const pastedRi = Number.isFinite(ri) && ri > 0 ? thinkorswimNumber(ri) : 'Double.NaN';
+  const supported = pastedRi !== 'Double.NaN' || /^(ES|NQ)$/.test(String(symbol || '').toUpperCase());
+  const lines = [
+    '# VARIS Zones (concept credited to IAmTheLiquidity2)',
+    'DefineGlobalColor("VARIS Fill 1", CreateColor(255, 255, 255));',
+    'DefineGlobalColor("VARIS Fill 2", CreateColor(255, 255, 255));',
+    'DefineGlobalColor("VARIS Fill 3", CreateColor(255, 255, 255));',
+    `def varisPastedRI = ${pastedRi};`,
+    `def varisSupported = ${supported ? 'yes' : 'no'};`,
+    'def varisRI = if usePastedRI and !IsNaN(varisPastedRI) then varisPastedRI else manualRI;',
+    'def varisOn = showVaris and varisSupported and varisRI > 0;',
+    'def varisNewSession = CompoundValue(1, GetYYYYMMDD() != GetYYYYMMDD()[1], yes);',
+    'def varisCumVolume = if varisNewSession then volume else varisCumVolume[1] + volume;',
+    'def varisCumTpv = if varisNewSession then hlc3 * volume else varisCumTpv[1] + hlc3 * volume;',
+    'def varisMid = if varisOn and varisCumVolume > 0 then varisCumTpv / varisCumVolume else Double.NaN;',
+    'def varisBand1 = varisRI * level1Multiplier;',
+    'def varisBand2 = varisRI * level2Multiplier;',
+    'def varisBand3 = varisRI * level3Multiplier;',
+    ''
+  ];
+  const plots = [
+    ['VarisVWAP', 'showVwap', 'varisMid', '255, 0, 0'],
+    ['VarisUpper1', 'showLevel1', 'varisMid + varisBand1', '220, 220, 220'],
+    ['VarisLower1', 'showLevel1', 'varisMid - varisBand1', '220, 220, 220'],
+    ['VarisUpper2', 'showLevel2', 'varisMid + varisBand2', '200, 200, 200'],
+    ['VarisLower2', 'showLevel2', 'varisMid - varisBand2', '200, 200, 200'],
+    ['VarisUpper3', 'showLevel3', 'varisMid + varisBand3', '120, 120, 120'],
+    ['VarisLower3', 'showLevel3', 'varisMid - varisBand3', '120, 120, 120']
+  ];
+  plots.forEach(([name, toggle, value, rgb]) => {
+    lines.push(`plot ${name} = if ${toggle} then ${value} else Double.NaN;`);
+    lines.push(`${name}.SetDefaultColor(CreateColor(${rgb}));`);
+    lines.push(`${name}.SetLineWeight(varisLineWeight);`);
+    lines.push(`${name}.HideBubble();`);
+    lines.push(`${name}.HideTitle();`);
+  });
+  lines.push(
+    '',
+    'def varisInnerUpper2 = if showLevel1 then varisMid + varisBand1 else varisMid;',
+    'def varisInnerLower2 = if showLevel1 then varisMid - varisBand1 else varisMid;',
+    'def varisInnerUpper3 = if showLevel2 then varisMid + varisBand2 else varisInnerUpper2;',
+    'def varisInnerLower3 = if showLevel2 then varisMid - varisBand2 else varisInnerLower2;',
+    'def varisFill1On = showFill1 and showLevel1;',
+    'def varisFill2On = showFill2 and showLevel2;',
+    'def varisFill3On = showFill3 and showLevel3;'
+  );
+  [
+    ['1', 'VarisUpper1', 'varisMid', 'VarisLower1', 'varisMid'],
+    ['2', 'VarisUpper2', 'varisInnerUpper2', 'VarisLower2', 'varisInnerLower2'],
+    ['3', 'VarisUpper3', 'varisInnerUpper3', 'VarisLower3', 'varisInnerLower3']
+  ].forEach(([level, upper, innerUpper, lower, innerLower]) => {
+    const on = `varisFill${level}On`;
+    const color = `GlobalColor("VARIS Fill ${level}")`;
+    lines.push(`AddCloud(if ${on} then ${upper} else Double.NaN, if ${on} then ${innerUpper} else Double.NaN, ${color}, ${color});`);
+    lines.push(`AddCloud(if ${on} then ${innerLower} else Double.NaN, if ${on} then ${lower} else Double.NaN, ${color}, ${color});`);
+  });
+  lines.push('');
+  return lines;
 }
 
 function thinkorswimStatsText(stats = {}) {

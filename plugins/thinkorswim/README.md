@@ -22,9 +22,22 @@ Generated studies include inputs for:
 - labels, capture status, and RI/Map display context;
 - DD bands, HP, MHP, open/close, reference, yellow, red, and CAT levels;
 - bull and bear zone boundaries and filled zone clouds;
-- uncategorized levels and line weight.
+- uncategorized levels and line weight;
+- VARIS Zones: VWAP, each band level, each level fill, the three RI multipliers, pasted or manual RI, and band line weight.
 
 Half Gap levels use a dashed line. Extension-generated studies use the standard RS Levels category colors.
+
+## VARIS Zones
+
+Generated studies include VARIS Zones in the same study, so there is no second study to add. VARIS draws a VWAP that resets on the trading-day roll (18:00 ET for futures) with three band pairs at `VWAP +/- RI * multiplier`. The defaults match the other platforms:
+
+- red VWAP and gray band lines at `0.5`, `1`, and `2` RI;
+- only Level 2 filled, in white, from the Level 2 band to the Level 1 band;
+- Level 1 and Level 3 fills off.
+
+Each fill runs from its band to the nearest visible band inside it (or VWAP when none is shown), so fills never stack. Change the fill colors under the study's Globals settings, and line colors under its Plots settings. Thinkorswim draws clouds with fixed transparency, so a fill is either on or off.
+
+`RI` is frozen into the generated study when it is copied, like the levels. Turn off `usePastedRI` to use `manualRI` instead, which is also the fallback on ES/NQ charts when no `RI` was captured. Stock charts without captured `RI` skip VARIS. Turn off `showVaris` to hide it. The VARIS Zones concept is credited to Rocket Scooter community member `IAmTheLiquidity2`.
 
 ## Direct endpoint
 
