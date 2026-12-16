@@ -269,6 +269,7 @@
       'declare upper;',
       '',
       'input showLabels = yes;',
+      'input labelsInGutter = yes;',
       'input showStatus = yes;',
       'input showStats = yes;',
       'input showDDBands = yes;',
@@ -299,6 +300,8 @@
       'input varisLineWeight = 1;',
       '',
       'def lastRealBar = BarNumber() == HighestAll(if !IsNaN(close) then BarNumber() else 0);',
+      '# Labels sit in the empty right expansion area so they stay off the candles.',
+      'def labelBar = if labelsInGutter then IsNaN(close) and !IsNaN(close[1]) else lastRealBar;',
       ''
     ];
 
@@ -312,9 +315,8 @@
       lines.push(`${plotName}.SetDefaultColor(${color});`);
       lines.push(`${plotName}.SetLineWeight(lineWeight);`);
       if (isHalfGapName(label)) lines.push(`${plotName}.SetStyle(Curve.SHORT_DASH);`);
-      lines.push(`${plotName}.HideBubble();`);
       lines.push(`${plotName}.HideTitle();`);
-      if (label) lines.push(`AddChartBubble(showLabels and lastRealBar and ${visibility}, ${plotName}, "${label} | " + AsPrice(${plotName}), ${color}, yes);`);
+      if (label) lines.push(`AddChartBubble(showLabels and labelBar and ${visibility}, ${plotName}, "${label} | " + AsPrice(${plotName}), ${color}, yes);`);
       lines.push('');
     });
 
@@ -483,7 +485,6 @@
         lines.push(`plot ${name} = if ${toggle} then ${value} else Double.NaN;`);
         lines.push(`${name}.SetDefaultColor(CreateColor(${rgb}));`);
         lines.push(`${name}.SetLineWeight(varisLineWeight);`);
-        lines.push(`${name}.HideBubble();`);
         lines.push(`${name}.HideTitle();`);
       });
       lines.push(
